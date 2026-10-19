@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import logo from './assets/images/logo-universal.png';
 import './App.css';
 import { Greet } from "../wailsjs/go/main/App";
@@ -18,6 +18,24 @@ function App() {
     function greet() {
         Greet(name).then(updateResultText);
     }
+
+    useEffect(() => {
+        let prevWidth = window.innerWidth;
+        const handleResize = () => {
+            const currentWidth = window.innerWidth;
+            if (currentWidth < 700 && prevWidth >= 700) {
+                setIsSidebarOpen(false);
+            }
+            prevWidth = currentWidth;
+        };
+
+        if (window.innerWidth < 700) {
+            setIsSidebarOpen(false);
+        }
+
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
 
     return (
         <div id="App" className="relative h-screen w-screen bg-slate-900 text-white overflow-hidden">

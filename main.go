@@ -17,9 +17,11 @@ func main() {
 
 	// Create application with options
 	err := wails.Run(&options.App{
-		Title:  "toodle",
-		Width:  1024,
-		Height: 768,
+		Title:     "toodle",
+		Width:     1024,
+		Height:    768,
+		MinWidth:  600,
+		MinHeight: 800,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
@@ -29,7 +31,6 @@ func main() {
 			app,
 		},
 	})
-
 	if err != nil {
 		println("Error:", err.Error())
 	}
