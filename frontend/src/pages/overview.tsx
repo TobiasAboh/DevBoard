@@ -1,8 +1,27 @@
+import { Task, TaskListProps } from "../types";
+
+
+interface TaskProp {
+  task: Task;
+}
+
+function TaskListItem({ task }: TaskProp) {
+  return (
+    <li className="flex flex-col w-full px-8 py-5 bg-slate-800 border border-slate-700 rounded-xl shadow-sm hover:border-slate-300">
+      <div className="flex justify-start items-center gap-3 w-full">
+        <div className="w-4 h-4 rounded-full border ml-3"></div>
+        <div className="">{task.description}</div>
+      </div>
+      <div className="flex pl-10 mt-3">
+        <p className="text-sm text-slate-300">{task.name} | <span className="bg-blue-900 text-blue-400 font-bold px-2 rounded">in progress</span></p>
+      </div>
+    </li>
+  )
+}
 
 
 
-
-export default function Overview() {
+export default function Overview({ tasks }: TaskListProps) {
   return (
     <div className="flex flex-col items-center w-full min-h-full p-4 sm:p-8">
       <div className="w-full w-full mt-4 sm:mt-10">
@@ -44,9 +63,13 @@ export default function Overview() {
               <div className="bg-slate-900 w-full rounded-md">All</div>
               <div className="bg-slate-900 w-full rounded-md">In progress</div>
             </div>
-            <div className="flex w-full h-full justify-center items-center">
-              <h1>No Tasks Yet</h1>
-            </div>
+            <ul className={`flex flex-col w-full h-full justify-start overflow-y-auto no-scrollbar gap-3 p-4 ${tasks.length <= 0 ? 'items-center justify-center' : 'items-start'}`}>
+              {
+                tasks.length <= 0 ? <h1>No Tasks Yet</h1> : tasks.map((taskItem, index) => (
+                  <TaskListItem key={taskItem.name + '-' + index} task={taskItem} />
+                ))
+              }
+            </ul>
           </div>
           <div className="flex flex-col bg-slate-700 col-span-1">
 

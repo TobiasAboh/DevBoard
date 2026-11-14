@@ -1,0 +1,691 @@
+# Devboard — Project Handoff & Development Roadmap
+
+## 1. Project Overview
+
+**Devboard** is a developer-focused task management application that connects tasks directly to a software project’s codebase.
+
+The goal is to go beyond ordinary task management. Devboard should understand a project's structure, help users create meaningful development tasks, generate tests or verification criteria for those tasks, and monitor code changes to determine when tasks have been completed.
+
+### Core concept
+
+1. A user creates a task describing something they want to implement or fix.
+2. Devboard explores the project to understand its structure and relevant code.
+3. An AI model uses that context to help break down the task and generate verification criteria.
+4. The user reviews and approves the proposed task plan and tests.
+5. Devboard monitors relevant file changes.
+6. When the verification criteria pass, Devboard can mark the task as completed.
+
+The application should combine deterministic code operations with AI-assisted reasoning. The AI should not be responsible for everything.
+
+## 2. Technology Stack
+
+| Component | Technology |
+|---|---|
+| Desktop framework | Wails 2 |
+| Frontend | React + TypeScript |
+| Backend | Go |
+| Database | SQLite (planned) |
+| AI integration | LLM API (planned) |
+| File monitoring | Go filesystem watcher (planned) |
+| Code parsing | Tree-sitter or language-specific parsers (planned) |
+
+The frontend UI will be implemented separately. The current development focus is the Go backend and project exploration functionality.
+
+## 3. Proposed Architecture
+
+The following is the proposed backend structure. It is an architectural target, not a description of everything already implemented.
+
+```text
+internal/
+├── project/
+│   ├── manager.go
+│   ├── scanner.go
+│   ├── filter.go
+│   ├── detector.go
+│   ├── structure.go
+│   ├── gitignore.go
+│   └── types.go
+│
+├── indexer/
+│   ├── indexer.go
+│   ├── parser.go
+│   └── symbols.go
+│
+├── explorer/
+│   ├── explorer.go
+│   ├── context.go
+│   └── relevance.go
+│
+├── tasks/
+│   ├── manager.go
+│   ├── task.go
+│   └── verification.go
+│
+├── watcher/
+│   └── watcher.go
+│
+├── runner/
+│   ├── runner.go
+│   └── extensions.go
+│
+├── llm/
+│   ├── client.go
+│   └── prompts.go
+│
+└── storage/
+    ├── database.go
+    └── repositories/
+```
+
+### Responsibilities
+
+- **project:** Scans a project, filters files, detects technologies, and maintains project-level metadata.
+- **indexer:** Reads source files and extracts useful code information, such as functions, classes, and relationships.
+- **explorer:** Determines which files and code sections are relevant to a particular task.
+- **tasks:** Handles task creation, updates, status, and verification criteria.
+- **watcher:** Monitors project changes and notifies other components.
+- **runner:** Executes tests and verification commands.
+- **llm:** Handles communication with AI models and prompt construction.
+- **storage:** Persists projects, tasks, indexes, and related data.
+
+## 4. Project Exploration Engine
+
+Project exploration is the first major backend feature.
+
+Devboard needs to understand both existing projects and newly created projects.
+
+### Existing projects
+
+When a user selects an existing project, Devboard should:
+
+1. Identify the project root.
+2. Scan its directory structure.
+3. Apply exclusion rules and `.gitignore` patterns.
+4. Collect file metadata and hashes.
+5. Detect programming languages, frameworks, dependencies, and package managers.
+6. Identify important project configuration files.
+7. Eventually index source files and extract code symbols.
+
+### New projects
+
+For a new project, Devboard should:
+
+1. Create or receive the project directory.
+2. Scan the initial structure.
+3. Detect the selected language and framework.
+4. Identify dependencies and project configuration.
+5. Build the initial index when the indexer is implemented.
+
+### Task-specific exploration
+
+A full project scan does not mean every source file should be sent to an AI model.
+
+Instead, the intended flow is:
+
+```text
+User creates task
+       |
+       v
+Check project index
+       |
+       v
+Update stale project information
+       |
+       v
+Analyze task description
+       |
+       v
+Find relevant files and symbols
+       |
+       v
+Retrieve relevant code
+       |
+       v
+Build task context
+       |
+       v
+Send context to AI
+```
+
+This should reduce unnecessary file reading, token usage, and AI costs.
+
+## 5. Current Development Progress
+
+### Project scanner
+
+The `internal/project` package is currently being developed.
+
+The scanner is intended to:
+
+- Recursively traverse project directories.
+- Record directories and files.
+- Store file paths relative to the project root.
+- Record file names, extensions, sizes, and modification times.
+- Generate SHA-256 hashes for files.
+- Respect a configurable maximum file size.
+- Apply user-defined exclusions.
+- Respect `.gitignore` patterns.
+
+The scanner should not read every file's contents into memory. Hashing is performed by streaming file contents.
+
+### Current scanner implementation
+
+The latest shared `ScanProject` implementation:
+
+- Resolves the project root to an absolute path.
+- Uses `filepath.WalkDir` to traverse the project.
+- Uses `filepath.Rel` to calculate paths relative to the project root.
+- Normalizes stored relative paths with `filepath.ToSlash`.
+- Uses the actual file path when calling `HashFile`.
+- Skips hashing files larger than `MaxFileSize`.
+- Records oversized files with `HashSkipped: true`.
+- Retains the absolute project root in `ProjectInfo.RootPath`.
+
+The scanner implementation still needs integration testing, particularly for exclusions and `.gitignore` behaviour.
+
+### File hashing
+
+The current hashing approach uses SHA-256:
+
+```go
+func HashFile(filePath string) (string, error) {
+    file, err := os.Open(filePath)
+    if err != nil {
+        return "", fmt.Errorf("failed to open file: %w", err)
+    }
+    defer file.Close()
+
+    hasher := sha256.New()
+
+    if _, err := io.Copy(hasher, file); err != nil {
+        return "", fmt.Errorf("failed to copy file to hasher: %w", err)
+    }
+
+    return hex.EncodeToString(hasher.Sum(nil)), nil
+}
+```
+
+### File size handling
+
+Files larger than the configured `MaxFileSize` should still be recorded in the project structure, but their contents should not be hashed.
+
+This is useful because the scanner can retain structural information without spending unnecessary time processing large files.
+
+## 6. Latest Feature: Relative Exclusions and `.gitignore` Support
+
+This is the latest feature currently under development.
+
+The original exclusion approach was too simplistic because it relied on file or directory names. For example, excluding `generated` by name could accidentally exclude unrelated directories with the same name elsewhere in the project.
+
+The updated approach should support paths relative to the project root.
+
+Example:
+
+```go
+ScanOptions{
+    ExcludedDirs: []string{
+        "backend/generated",
+    },
+    ExcludedFiles: []string{
+        ".env",
+    },
+}
+```
+
+This should exclude only the specified paths.
+
+### `.gitignore` support
+
+Devboard should optionally respect `.gitignore` files.
+
+The dependency selected for this is:
+
+```bash
+go get github.com/go-git/go-git/v5@v5.19.3
+```
+
+The dependency installation succeeded after resolving an earlier DNS issue.
+
+The intended implementation should support:
+
+- Root `.gitignore` patterns.
+- Nested `.gitignore` files.
+- Directory exclusions.
+- Wildcard patterns.
+- Negation patterns such as `!important.log`.
+- Relative exclusion paths.
+- Optional `.gitignore` processing through `RespectGitignore`.
+
+Important: nested `.gitignore` files and negation patterns need to be tested carefully. The implementation should respect Git's directory-scoped matching behaviour rather than treating all patterns as global.
+
+## 7. Immediate Next Task: Write Scanner Tests
+
+Before implementing additional features, write a small test suite for the latest scanner changes.
+
+Use Go's standard `testing` package and `t.TempDir()` to create temporary project directories. Tests should not depend on a real project or the developer's machine.
+
+### Suggested test directory
+
+```text
+test-project/
+├── .gitignore
+├── README.md
+├── debug.log
+├── important.log
+├── .env
+├── frontend/
+│   ├── .gitignore
+│   ├── generated/
+│   │   └── api.ts
+│   └── src/
+│       └── App.tsx
+├── backend/
+│   ├── main.go
+│   └── generated/
+│       └── api.go
+└── large-file.json
+```
+
+Root `.gitignore`:
+
+```gitignore
+*.log
+!important.log
+node_modules/
+```
+
+Nested `frontend/.gitignore`:
+
+```gitignore
+generated/
+```
+
+Example scan options:
+
+```go
+ScanOptions{
+    MaxFileSize:      1024,
+    RespectGitignore: true,
+    ExcludedDirs: []string{
+        "backend/generated",
+    },
+    ExcludedFiles: []string{
+        ".env",
+    },
+}
+```
+
+### Tests to implement
+
+**1. `TestScanProject_RelativePaths`**
+
+Verify that file paths are stored relative to the project root and use forward slashes.
+
+Expected examples:
+
+```text
+README.md
+frontend/src/App.tsx
+backend/main.go
+```
+
+No absolute paths should appear in `ProjectFile.Path`.
+
+**2. `TestScanProject_MaxFileSize`**
+
+Create a file larger than the configured maximum.
+
+Verify:
+
+- The file still appears in `ProjectInfo.Files`.
+- Its `HashSkipped` field is true.
+- Its `ContentHash` is empty.
+
+Also verify that a smaller file is hashed normally.
+
+**3. `TestScanProject_RelativeExclusions`**
+
+Verify that:
+
+- `backend/generated` is excluded.
+- `backend/main.go` remains included.
+- `.env` is excluded.
+- Other unrelated files with the same names in different locations are not accidentally excluded.
+
+**4. `TestScanProject_RootGitignore`**
+
+Verify that:
+
+- `debug.log` is excluded.
+- `important.log` is included because of the negation rule.
+- `README.md` remains included.
+
+**5. `TestScanProject_NestedGitignore`**
+
+Verify that `frontend/generated/api.ts` is excluded by the nested `.gitignore`.
+
+Also verify that unrelated directories named `generated` are not excluded by that nested rule.
+
+**6. `TestScanProject_GitignoreNegation`**
+
+Verify that negation rules behave correctly within their applicable directory scope.
+
+**7. `TestScanProject_MissingGitignore`**
+
+Verify that scanning succeeds when no `.gitignore` file exists.
+
+### Important testing considerations
+
+- Use temporary directories rather than hardcoded machine paths.
+- Create test files with `os.WriteFile`.
+- Use `t.TempDir()` for automatic cleanup.
+- Test both `RespectGitignore: true` and `false`.
+- Check the actual contents of `ProjectInfo.Files`, not just whether the scanner returns an error.
+- Test nested `.gitignore` behaviour and negation rules independently.
+
+Do not move on to the indexer until the scanner's current behaviour is covered by tests.
+
+## 8. Full Development Roadmap
+
+### Milestone 1 — Complete the project scanner
+
+- [x] Finish relative path exclusions.
+- [x] Finish root `.gitignore` support.
+- [x] Finish nested `.gitignore` support.
+- [x] Verify wildcard and negation behaviour.
+- [x] Verify maximum file size handling.
+- [x] Add scanner tests.
+- [x] Handle inaccessible files and directories appropriately.
+- [x] Review symlink handling to avoid unintended traversal.
+- [x] Ensure default exclusions cover common generated and dependency directories where appropriate.
+
+**Deliverable:** A reliable project scanner that returns a structured project representation. *(Completed with 21 unit & integration tests passing)*
+
+### Milestone 2 — Technology detection
+
+Detect:
+
+- [x] Programming languages.
+- [x] Frameworks.
+- [x] Package managers.
+- [x] Dependencies.
+- [x] Build tools.
+- [x] Important configuration files.
+
+Examples of files to inspect:
+
+```text
+package.json
+go.mod
+go.sum
+Cargo.toml
+requirements.txt
+pyproject.toml
+pubspec.yaml
+pom.xml
+build.gradle
+```
+
+Detection should use project files and their contents where appropriate, rather than relying only on file extensions.
+
+**Deliverable:** `ProjectInfo` contains useful technology and dependency information.
+
+### Milestone 3 — Implement the project indexer
+
+The indexer:
+
+- [x] Reads relevant source code files based on scanner output.
+- [x] Extracts functions, methods, classes, interfaces, structs, constants, and variables across Go, TypeScript/JavaScript, and Python.
+- [x] Records symbol locations (file path, line ranges, column ranges), signatures, containers, and docstrings.
+- [x] Extracts import statements and tracks which files import which packages.
+- [x] Provides fast in-memory query methods (`GetSymbolsByName`, `GetSymbolsByKind`, `GetFilesImporting`).
+- [x] Makes project code searchable via ranked relevance search (`SearchSymbols`).
+- [x] Supports incremental indexing and file updates via content hashes without re-indexing unchanged files.
+
+**Deliverable:** A searchable project index that can provide useful code context. *(Completed with 6 comprehensive test suites passing; 34 tests total in repository)*
+
+### Milestone 4 — Database and persistence
+
+SQLite storage for project information, file structures, symbol indexes, and tasks:
+
+- [x] Embedded SQLite using pure-Go `modernc.org/sqlite` (no CGO required).
+- [x] Auto-migrations for tables: `projects`, `project_files`, `symbols`, `tasks`, `task_context`, `verification_rules`.
+- [x] Indexed queries for fast lookups across project IDs, file paths, symbol names, and task statuses.
+- [x] Foreign key cascade deletions across project hierarchies.
+- [x] Repository layer for projects, files, symbol search/lookup, tasks, task contexts, and verification rules.
+
+**Deliverable:** Project and task information survives application restarts. *(Completed with 6 unit & integration test suites passing; 40 tests total in repository)*
+
+### Milestone 5 — Task management
+
+Implement task creation and management:
+
+- [x] Create tasks with title and project validation.
+- [x] Edit tasks (titles, descriptions).
+- [x] Delete tasks.
+- [x] Change task status with finite state machine validation (`ValidateStateTransition`).
+- [x] Associate tasks with projects.
+- [x] Store task descriptions, linked context files/symbols, and verification rules.
+- [x] Task filtering by status in `ListTasks`.
+- [x] Verification criteria rule helpers (`CanCompleteTask`).
+
+**Deliverable:** A functional task management backend. *(Completed with 7 unit & integration test suites passing; 47 tests total in repository)*
+
+### Milestone 6 — Task-specific project exploration
+
+Connect the task manager to the project indexer.
+
+When a task is created:
+
+1. Analyze the task description.
+2. Search the project index.
+3. Identify relevant files and symbols.
+4. Retrieve the necessary source code.
+5. Build a structured context object.
+
+**Deliverable:** Devboard can identify the parts of a project relevant to a task.
+
+### Milestone 7 — AI task planning and test generation
+
+Integrate an LLM.
+
+The AI should help:
+
+- Understand task descriptions.
+- Break tasks into smaller steps.
+- Identify likely files to modify.
+- Suggest implementation approaches.
+- Generate tests or verification criteria.
+- Explain existing code.
+
+The user should be able to review and approve generated plans and tests before they become active.
+
+**Deliverable:** AI-assisted task planning and verification generation.
+
+### Milestone 8 — Filesystem watcher
+
+Implement filesystem monitoring, potentially with `fsnotify`.
+
+The watcher should:
+
+- Detect file creation.
+- Detect file modification.
+- Detect file deletion.
+- Update the project index.
+- Identify tasks affected by changed files.
+- Trigger relevant verification when appropriate.
+
+**Deliverable:** Devboard can react to changes in the user's project.
+
+### Milestone 9 — Test runner and language extensions
+
+Build a runner that executes verification commands.
+
+The longer-term design should support downloadable language extensions so that additional languages and testing tools can be supported without hardcoding every integration into the core application.
+
+Consider:
+
+- Test discovery.
+- Test execution.
+- Output collection.
+- Exit-code handling.
+- Timeouts and resource limits.
+- User approval and execution permissions.
+- Clear reporting of test results.
+
+The runner must use appropriate isolation and safeguards when executing project code.
+
+**Deliverable:** A modular verification system that can run project tests.
+
+### Milestone 10 — Automatic task verification
+
+Connect the watcher, indexer, task manager, and runner.
+
+The intended flow:
+
+```text
+File changes
+     |
+     v
+Update project index
+     |
+     v
+Identify affected tasks
+     |
+     v
+Run relevant verification
+     |
+     v
+Evaluate results
+     |
+     v
+Update task status
+```
+
+A task should only be marked complete when its relevant verification criteria pass. A successful test unrelated to the task should not automatically complete it.
+
+**Deliverable:** Tasks can be verified against actual project changes.
+
+### Milestone 11 — AI feedback and failure explanations
+
+When verification fails, AI should help explain:
+
+- Which test failed.
+- What the failure means.
+- Which files may be responsible.
+- What the developer could investigate next.
+
+This should assist the developer rather than silently changing code or making decisions without approval.
+
+**Deliverable:** Useful AI feedback tied to real verification results.
+
+### Milestone 12 — Wails frontend integration
+
+Connect the backend functionality to the React/TypeScript frontend.
+
+The frontend should eventually support:
+
+- Project selection and management.
+- Project scanning progress.
+- Task creation and editing.
+- AI-generated plans.
+- Test and verification status.
+- Task completion indicators.
+- Project settings.
+- Language extension management.
+
+Use Wails events for long-running operations so the UI can receive progress updates without blocking.
+
+**Deliverable:** A usable desktop application.
+
+### Milestone 13 — Premium features and release
+
+Potential premium features:
+
+- AI task generation.
+- AI failure explanations.
+- Advanced project exploration.
+- Additional AI-powered feedback.
+- Higher usage limits or model tiers.
+
+Before release:
+
+- Add API key management.
+- Add database migrations.
+- Improve error handling.
+- Optimize indexing and scanning.
+- Package the desktop application.
+- Write documentation.
+- Test with real projects.
+- Collect feedback and fix usability issues.
+
+**Deliverable:** A stable Devboard release.
+
+## 9. Important Architectural Decisions
+
+### Keep deterministic operations outside the LLM
+
+Go should handle:
+
+- Filesystem traversal.
+- File hashing.
+- Exclusion rules.
+- Project indexing.
+- Change detection.
+- Test execution.
+- Task status persistence.
+
+The LLM should handle:
+
+- Understanding task descriptions.
+- Reasoning about code.
+- Suggesting implementation plans.
+- Generating verification criteria.
+- Explaining failures.
+
+This separation makes the application more predictable and easier to debug.
+
+### Do not send entire projects to the AI
+
+Use the project index to retrieve relevant files and code sections. Only provide the AI with the context it needs for a particular task.
+
+### Keep the indexer independent of task management
+
+The indexer should understand the codebase regardless of which tasks exist. The explorer should use the indexer to retrieve context for individual tasks.
+
+### Build incrementally
+
+Do not implement all the proposed architecture at once. Complete and test each milestone before introducing unnecessary complexity.
+
+## 10. Instructions for the Next Agent
+
+The immediate priority is to continue the work in `internal/project`.
+
+Current state:
+
+- Devboard is a Go + Wails 2 + React/TypeScript desktop application.
+- The project exploration engine is under development.
+- The project scanner is the current focus.
+- Relative paths and configurable exclusions are being implemented.
+- `.gitignore` support is the latest feature under development.
+- `github.com/go-git/go-git/v5` has been installed successfully.
+- The indexer has **not** been implemented.
+- SQLite persistence, task management, AI integration, watcher, and test runner are future milestones.
+
+### First action
+
+Write the scanner tests described in Section 7.
+
+Before changing the implementation, inspect the current `types.go`, `filter.go`, `gitignore.go`, and `scanner.go`. Check that the actual code matches the intended behaviour, especially nested `.gitignore` matching and negation rules.
+
+Do not assume that a proposed implementation is already complete simply because it appears in this handoff.
+
+Once the scanner tests pass, continue with technology detection, then move on to the indexer.
+
+---
+
+**Current development position:** Milestone 6 — Task-specific project exploration.
+
+**Next task:** Connect the task manager to the project indexer to build task context.
+
+**Project name:** Devboard.

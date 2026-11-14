@@ -89,3 +89,13 @@ body {
     animation: riseFadeOut 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Hide scrollbar while preserving scroll functionality */
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
