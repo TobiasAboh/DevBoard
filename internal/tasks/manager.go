@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
 	"toodle/internal/storage"
+
+	"github.com/google/uuid"
 )
 
 type TaskManager struct {

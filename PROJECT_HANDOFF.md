@@ -473,17 +473,16 @@ Implement task creation and management:
 
 ### Milestone 6 — Task-specific project exploration
 
-Connect the task manager to the project indexer.
+Connect the task manager to the project indexer to build rich task context:
 
-When a task is created:
+- [x] Task description analysis and weighted keyword extraction (`AnalyzeTask`).
+- [x] Pattern scanners for file hints, exact symbols, and quoted code tokens.
+- [x] Compound identifier splitting and stopword/noise filtering.
+- [x] Ranked symbol search across `ProjectIndex` (`FindRelevantSymbols`).
+- [x] Bounds-safe source code snippet extraction (`ExtractSnippet`).
+- [x] Explorer service orchestrating exploration and SQLite persistence (`ExploreTask`).
 
-1. Analyze the task description.
-2. Search the project index.
-3. Identify relevant files and symbols.
-4. Retrieve the necessary source code.
-5. Build a structured context object.
-
-**Deliverable:** Devboard can identify the parts of a project relevant to a task.
+**Deliverable:** Devboard can identify the parts of a project relevant to a task. *(Completed with 8 unit & integration test suites passing; 53 tests total in repository)*
 
 ### Milestone 7 — AI task planning and test generation
 
@@ -684,8 +683,8 @@ Once the scanner tests pass, continue with technology detection, then move on to
 
 ---
 
-**Current development position:** Milestone 6 — Task-specific project exploration.
+**Current development position:** Milestone 7 — AI task planning and test generation.
 
-**Next task:** Connect the task manager to the project indexer to build task context.
+**Next task:** Integrate LLM client and build task breakdown and verification criteria generation prompts.
 
 **Project name:** Devboard.
