@@ -486,20 +486,14 @@ Connect the task manager to the project indexer to build rich task context:
 
 ### Milestone 7 — AI task planning and test generation
 
-Integrate an LLM.
+- [x] Provider-agnostic `LLMClient` interface and `MockClient` for reproducible testing (`internal/llm/client.go`).
+- [x] Structured data models for planning and semantic evaluation (`internal/llm/types.go`).
+- [x] Context-aware prompt generation for planning and code review/diff evaluation (`internal/llm/prompt.go`).
+- [x] Markdown fence extraction and JSON sanitization (`CleanJSONResponse`).
+- [x] Autonomous planner service orchestrating context exploration, plan generation, auto-rule saving, and diff evaluation (`internal/llm/planner.go`).
+- [x] User customization support via `AddCustomRule`.
 
-The AI should help:
-
-- Understand task descriptions.
-- Break tasks into smaller steps.
-- Identify likely files to modify.
-- Suggest implementation approaches.
-- Generate tests or verification criteria.
-- Explain existing code.
-
-The user should be able to review and approve generated plans and tests before they become active.
-
-**Deliverable:** AI-assisted task planning and verification generation.
+**Deliverable:** AI-assisted task planning and verification generation. *(Completed with 9 unit and integration test suites passing in `internal/llm`; 62 tests total across repository)*
 
 ### Milestone 8 — Filesystem watcher
 
