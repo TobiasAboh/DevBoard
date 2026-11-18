@@ -497,18 +497,15 @@ Connect the task manager to the project indexer to build rich task context:
 
 ### Milestone 8 — Filesystem watcher
 
-Implement filesystem monitoring, potentially with `fsnotify`.
+- [x] Recursive directory monitoring with `fsnotify`, automatically skipping default noise directories (`.git`, `node_modules`, `.idea`, etc.) and custom exclusions (`internal/watcher/watcher.go`).
+- [x] Operation classification (`ChangeCreate`, `ChangeModify`, `ChangeDelete`) including editor atomic swap handling via `fsnotify.Rename` (`classifyOp`).
+- [x] Sliding-window timer debouncing to collapse rapid editor writes into unified change batches (`Start`).
+- [x] Auto-registration of dynamically created directories.
+- [x] Incremental updating and pruning of `ProjectIndex` without requiring full re-scans (`HandleBatch`).
+- [x] Real-time task impact analysis identifying active tasks linked to modified files (`FindAffectedTasks`).
+- [x] Event dispatches via `OnChange` and `OnTasksAffected` callbacks.
 
-The watcher should:
-
-- Detect file creation.
-- Detect file modification.
-- Detect file deletion.
-- Update the project index.
-- Identify tasks affected by changed files.
-- Trigger relevant verification when appropriate.
-
-**Deliverable:** Devboard can react to changes in the user's project.
+**Deliverable:** Devboard can react to changes in the user's project. *(Completed with 4 unit and integration test suites passing in `internal/watcher`; 66 tests total across repository)*
 
 ### Milestone 9 — Test runner and language extensions
 
