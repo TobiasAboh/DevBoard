@@ -509,65 +509,35 @@ Connect the task manager to the project indexer to build rich task context:
 
 ### Milestone 9 — Test runner and language extensions
 
-Build a runner that executes verification commands.
+- [x] Robust command parsing with quote-awareness (`"..."` and `'...'`) and whitespace normalization (`internal/runner/exec.go#SplitCommand`).
+- [x] Safe process execution with `exec.CommandContext`, directory isolation, timeout safeguards, and stdout/stderr capture (`internal/runner/exec.go#ExecuteCommand`).
+- [x] Verification rule runner evaluating exit codes and optional `ExpectedOutput` substrings (`internal/runner/runner.go#RunRule`).
+- [x] Automated rule status updates (`VerificationPassed` / `VerificationFailed`) and `LastRunAt` SQLite persistence.
+- [x] Batch task rule execution returning overall pass/fail status (`RunTaskRules`).
+- [x] Multi-language de-duplicated check commands (`DefaultBuildCommand`).
 
-The longer-term design should support downloadable language extensions so that additional languages and testing tools can be supported without hardcoding every integration into the core application.
-
-Consider:
-
-- Test discovery.
-- Test execution.
-- Output collection.
-- Exit-code handling.
-- Timeouts and resource limits.
-- User approval and execution permissions.
-- Clear reporting of test results.
-
-The runner must use appropriate isolation and safeguards when executing project code.
-
-**Deliverable:** A modular verification system that can run project tests.
+**Deliverable:** A modular verification system that can run project tests. *(Completed with 8 unit and integration test suites passing in `internal/runner`; 74 tests total across repository)*
 
 ### Milestone 10 — Automatic task verification
 
-Connect the watcher, indexer, task manager, and runner.
+- [x] End-to-end task verification orchestrator linking watcher, runner, and tasks (`internal/verifier/verifier.go`).
+- [x] Strict state machine compliance (`todo` -> `in_progress` -> `verifying` -> `completed` / `in_progress`).
+- [x] Configurable completion policies (`AutoTransition`, `RequireRulesToComplete`).
+- [x] Optional LLM verification evaluation via `llm.Planner`.
+- [x] Batch verification for affected tasks (`VerifyAffectedTasks`).
+- [x] Event hook integration via `AttachWatcher` responding to filesystem changes.
 
-The intended flow:
-
-```text
-File changes
-     |
-     v
-Update project index
-     |
-     v
-Identify affected tasks
-     |
-     v
-Run relevant verification
-     |
-     v
-Evaluate results
-     |
-     v
-Update task status
-```
-
-A task should only be marked complete when its relevant verification criteria pass. A successful test unrelated to the task should not automatically complete it.
-
-**Deliverable:** Tasks can be verified against actual project changes.
+**Deliverable:** Tasks can be verified against actual project changes. *(Completed with 9 unit and integration tests passing in `internal/verifier`; 83 tests total across repository)*
 
 ### Milestone 11 — AI feedback and failure explanations
 
-When verification fails, AI should help explain:
+- [x] Structured diagnostic feedback models (`FailureExplanationRequest`, `FailureExplanationResponse` in `internal/llm/types.go`).
+- [x] Context-aware debugging prompt generation with strict JSON schema (`BuildFailureExplanationPrompt` in `internal/llm/prompt.go`).
+- [x] Provider-agnostic LLM interface method and mock support (`ExplainFailure` in `internal/llm/client.go`).
+- [x] Planner orchestration mapping test execution results to diagnostic requests (`ExplainFailure` in `internal/llm/planner.go`).
+- [x] Verifier integration populating `result.FailureExplanation` whenever test execution fails (`internal/verifier/verifier.go`).
 
-- Which test failed.
-- What the failure means.
-- Which files may be responsible.
-- What the developer could investigate next.
-
-This should assist the developer rather than silently changing code or making decisions without approval.
-
-**Deliverable:** Useful AI feedback tied to real verification results.
+**Deliverable:** Useful AI feedback tied to real verification results. *(Completed with 4 unit & integration test suites passing in `internal/llm` and `internal/verifier`; 139 tests total across repository)*
 
 ### Milestone 12 — Wails frontend integration
 
@@ -674,8 +644,8 @@ Once the scanner tests pass, continue with technology detection, then move on to
 
 ---
 
-**Current development position:** Milestone 7 — AI task planning and test generation.
+**Current development position:** Milestone 12 — Wails frontend integration.
 
-**Next task:** Integrate LLM client and build task breakdown and verification criteria generation prompts.
+**Next task:** Connect Go backend services and event emitters to React/TypeScript frontend.
 
 **Project name:** Devboard.

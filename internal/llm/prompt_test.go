@@ -125,3 +125,36 @@ func TestBuildEvalPrompt(t *testing.T) {
 		t.Errorf("prompt missing schema instructions")
 	}
 }
+
+func TestBuildFailureExplanationPrompt(t *testing.T) {
+	req := &FailureExplanationRequest{
+		TaskTitle:       "Implement User Auth",
+		TaskDescription: "Add JWT token refresh endpoint",
+		Command:         "go test ./internal/auth/...",
+		Stdout:          "=== RUN TestTokenRefresh\n--- FAIL",
+		Stderr:          "panic: nil pointer dereference",
+		ExitCode:        1,
+		ChangedFiles:    []string{"internal/auth/refresh.go", "internal/auth/jwt.go"},
+	}
+
+	prompt := BuildFailureExplanationPrompt(req)
+
+	if !strings.Contains(prompt, "Implement User Auth") {
+		t.Errorf("prompt missing task title")
+	}
+	if !strings.Contains(prompt, "Add JWT token refresh endpoint") {
+		t.Errorf("prompt missing task description")
+	}
+	if !strings.Contains(prompt, "go test ./internal/auth/...") {
+		t.Errorf("prompt missing failed command")
+	}
+	if !strings.Contains(prompt, "panic: nil pointer dereference") {
+		t.Errorf("prompt missing stderr")
+	}
+	if !strings.Contains(prompt, "internal/auth/refresh.go") {
+		t.Errorf("prompt missing changed files")
+	}
+	if !strings.Contains(prompt, "failedTest") || !strings.Contains(prompt, "suspectedFiles") {
+		t.Errorf("prompt missing JSON schema fields")
+	}
+}

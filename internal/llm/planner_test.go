@@ -10,6 +10,7 @@ import (
 	"toodle/internal/explorer"
 	"toodle/internal/indexer"
 	"toodle/internal/project"
+	"toodle/internal/runner"
 	"toodle/internal/storage"
 )
 
@@ -212,5 +213,75 @@ func TestPlanner_AddCustomRule(t *testing.T) {
 	}
 	if rules[0].Status != storage.VerificationPending {
 		t.Errorf("expected status pending, got %q", rules[0].Status)
+	}
+}
+
+func TestPlanner_ExplainFailure_Success(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	task := &storage.Task{
+		ID:          "task-fail-1",
+		ProjectID:   "proj-1",
+		Title:       "User Registration",
+		Description: "Register new users with hashed passwords",
+		Status:      storage.TaskStatusInProgress,
+	}
+
+	execResult := &runner.ExecutionResult{
+		RuleID:   "rule-1",
+		Command:  "go test ./internal/auth/...",
+		Success:  false,
+		ExitCode: 1,
+		Stdout:   "=== RUN TestRegister\n--- FAIL: TestRegister (0.01s)",
+		Stderr:   "password hash length mismatch",
+		Error:    "exit status 1",
+	}
+
+	mockClient := NewMockClient()
+	mockClient.FailureExplanationResponse = &FailureExplanationResponse{
+		FailedTest:     "TestRegister",
+		Explanation:    "Password hash algorithm produced output of unexpected length",
+		SuspectedFiles: []string{"internal/auth/hash.go"},
+		NextSteps:      []string{"Inspect hash salt length", "Verify bcrypt parameters"},
+	}
+
+	planner := NewPlanner(mockClient, db)
+	ctx := context.Background()
+
+	resp, err := planner.ExplainFailure(ctx, task, execResult, []string{"internal/auth/hash.go"})
+	if err != nil {
+		t.Fatalf("ExplainFailure failed: %v", err)
+	}
+
+	if resp.FailedTest != "TestRegister" {
+		t.Errorf("expected FailedTest 'TestRegister', got %q", resp.FailedTest)
+	}
+	if resp.Explanation != mockClient.FailureExplanationResponse.Explanation {
+		t.Errorf("unexpected explanation: %q", resp.Explanation)
+	}
+	if len(resp.SuspectedFiles) != 1 || resp.SuspectedFiles[0] != "internal/auth/hash.go" {
+		t.Errorf("unexpected suspected files: %v", resp.SuspectedFiles)
+	}
+	if len(resp.NextSteps) != 2 {
+		t.Errorf("expected 2 next steps, got %d", len(resp.NextSteps))
+	}
+}
+
+func TestPlanner_ExplainFailure_NilInputs(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	planner := NewPlanner(NewMockClient(), db)
+	ctx := context.Background()
+
+	_, err := planner.ExplainFailure(ctx, nil, &runner.ExecutionResult{}, nil)
+	if err == nil {
+		t.Errorf("expected error for nil task")
+	}
+
+	_, err = planner.ExplainFailure(ctx, &storage.Task{}, nil, nil)
+	if err == nil {
+		t.Errorf("expected error for nil execution result")
 	}
 }

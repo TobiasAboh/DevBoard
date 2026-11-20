@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"toodle/internal/explorer"
+	"toodle/internal/runner"
 	"toodle/internal/storage"
 
 	"github.com/google/uuid"
@@ -107,4 +108,26 @@ func (p *Planner) AddCustomRule(taskID, ruleType, command string) error {
 		Status:   storage.VerificationPending,
 	}
 	return p.db.SaveVerificationRule(vr)
+}
+
+func (p *Planner) ExplainFailure(ctx context.Context, task *storage.Task, failedExec *runner.ExecutionResult, changedFiles []string) (*FailureExplanationResponse, error) {
+	if task == nil {
+		return nil, fmt.Errorf("task is nil")
+	}
+	if failedExec == nil {
+		return nil, fmt.Errorf("execution result is nil")
+	}
+
+	req := &FailureExplanationRequest{
+		TaskTitle:       task.Title,
+		TaskDescription: task.Description,
+		Command:         failedExec.Command,
+		Stdout:          failedExec.Stdout,
+		Stderr:          failedExec.Stderr,
+		ExitCode:        failedExec.ExitCode,
+		ErrorMessage:    failedExec.Error,
+		ChangedFiles:    changedFiles,
+	}
+
+	return p.client.ExplainFailure(ctx, req)
 }

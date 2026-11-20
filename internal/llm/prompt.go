@@ -84,3 +84,31 @@ func CleanJSONResponse(rawResponse string) string {
 
 	return cleaned
 }
+
+func BuildFailureExplanationPrompt(req *FailureExplanationRequest) string {
+	responseSchema := `
+	{
+  "failedTest": "Test that failed",
+  "explanation": "Explanation of why the test failed",
+  "suspectedFiles": [],
+  "nextSteps": []
+}
+	`
+
+	explanationPrompt := fmt.Sprintf(`
+		You are a senior debugging assistant. Your task is to give an explanation to why a task wasn't able to be completed using the information given about the task and its verification results.
+		You response should ONLY be in valid JSON format conforming to this schema:
+		%v
+
+		Make use of these information:
+		title: %v
+		task description: %v
+		failed command: %v
+		exit code: %v
+		stdout: %v
+		stderr: %v
+		changed files: %v
+		`, responseSchema, req.TaskTitle, req.TaskDescription, req.Command, req.ExitCode, req.Stdout, req.Stderr, strings.Join(req.ChangedFiles, " "))
+
+	return explanationPrompt
+}
