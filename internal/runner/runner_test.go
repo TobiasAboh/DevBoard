@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -133,8 +134,11 @@ func TestExecuteCommand_Timeout(t *testing.T) {
 	// Set very short timeout
 	opts := RunnerOptions{Timeout: 50 * time.Millisecond}
 
-	// PowerShell sleep command to trigger timeout on Windows
-	cmdStr := "powershell -Command Start-Sleep -Milliseconds 1000"
+	// Cross-platform sleep command to trigger timeout
+	cmdStr := "sleep 1"
+	if runtime.GOOS == "windows" {
+		cmdStr = "powershell -Command Start-Sleep -Milliseconds 1000"
+	}
 
 	res, err := ExecuteCommand(context.Background(), tempDir, cmdStr, opts)
 	if err == nil {
