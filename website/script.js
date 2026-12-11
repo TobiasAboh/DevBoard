@@ -112,12 +112,16 @@
     anchor.remove();
   }
 
-  // Hydrate buttons with live GitHub Release assets when published, or local ./downloads/ builds
+  // Hydrate buttons with live GitHub Release assets (and local ./downloads/ when running on localhost)
   const resolvedAssets = {};
+  const isLocalHost =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1" ||
+    window.location.protocol === "file:";
 
   async function resolveAssetSources() {
-    // 1. Check local ./downloads/ files (works on localhost or self-hosted static servers)
-    if (window.location.protocol !== "file:") {
+    // 1. On localhost, check local ./downloads/ binaries first
+    if (isLocalHost && window.location.protocol !== "file:") {
       await Promise.all(
         Object.entries(DOWNLOAD_ASSETS).map(async ([key, asset]) => {
           try {
@@ -138,8 +142,7 @@
           }
         })
       );
-    } else {
-      // file:// protocol: allow direct local download for bundled Windows assets
+    } else if (window.location.protocol === "file:") {
       ["windows-portable", "windows-installer"].forEach((key) => {
         resolvedAssets[key] = {
           url: DOWNLOAD_ASSETS[key].localUrl,
@@ -149,7 +152,7 @@
       });
     }
 
-    // 2. Check latest GitHub Release for any platform not served locally (e.g. macOS / Linux / production)
+    // 2. Fetch latest GitHub Release metadata for direct URLs, live version tag, and exact file sizes
     try {
       const relRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" },
@@ -179,7 +182,7 @@
         });
       }
     } catch {
-      // Offline or repo private/unreleased yet
+      // Offline or API rate-limited: direct release URLs still work below
     }
 
     // Sync href attributes so right-click "Save link as" works too
@@ -248,26 +251,9 @@
       if (!meta) return;
 
       const resolved = resolvedAssets[key];
-      if (resolved) {
-        triggerBrowserDownload(resolved.url, resolved.filename);
-        showToast(`Downloading ${meta.filename}...`);
-        return;
-      }
-
-      // If no published asset was found for this OS yet (e.g. macOS/Linux before first release tag),
-      // scroll smoothly to the Build from Source snippet and explain cleanly instead of hitting a 404.
-      const sourceBox = document.querySelector(".source-build-box");
-      if (sourceBox) {
-        sourceBox.scrollIntoView({ behavior: "smooth", block: "center" });
-        sourceBox.style.borderColor = "rgba(245, 158, 11, 0.7)";
-        setTimeout(() => {
-          sourceBox.style.borderColor = "";
-        }, 2200);
-      }
-      showToast(
-        `${meta.label} build not published yet — push a v* tag or build from source below.`,
-        "amber"
-      );
+      const targetUrl = resolved ? resolved.url : meta.releaseUrl;
+      triggerBrowserDownload(targetUrl, meta.filename);
+      showToast(`Downloading ${meta.filename}...`);
     });
   });
 

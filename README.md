@@ -28,7 +28,7 @@ A local-first desktop task manager for developers that reads your codebase, gene
 
 ## Download
 
-Pre-built binaries for **Windows**, **macOS**, and **Linux** are published on the [GitHub Releases](https://github.com/TobiasAboh/DevBoard/releases/latest) page.
+Visit the **[Devboard Website](https://tobiasaboh.github.io/DevBoard/)** or download pre-built binaries for **Windows**, **macOS**, and **Linux** directly from [GitHub Releases](https://github.com/TobiasAboh/DevBoard/releases/latest).
 
 ---
 
