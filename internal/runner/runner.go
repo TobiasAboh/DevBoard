@@ -3,6 +3,8 @@ package runner
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -29,7 +31,59 @@ func (r *Runner) RunRule(ctx context.Context, projectRoot string, rule *storage.
 		return nil, fmt.Errorf("rule is nil")
 	}
 
-	result, err := ExecuteCommand(ctx, projectRoot, rule.Command, r.options)
+	cmdToRun := rule.Command
+
+	var contextFiles []string
+	var hints []string
+	var task *storage.Task
+	if r.db != nil {
+		task, _ = r.db.GetTask(rule.TaskID)
+		if task != nil {
+			hints = append(hints, task.Title, task.Description)
+			hints = append(hints, ExtractFilePathsFromText(task.Description)...)
+			hints = append(hints, ExtractFilePathsFromText(task.Title)...)
+		}
+		ctxs, _ := r.db.GetTaskContext(rule.TaskID)
+		for _, c := range ctxs {
+			contextFiles = append(contextFiles, c.FilePath)
+		}
+	}
+
+	workDir := ResolveWorkDirForCommand(projectRoot, cmdToRun, contextFiles, hints...)
+
+	adjustedCmd := AdjustCommandForWorkDir(projectRoot, workDir, cmdToRun)
+	if adjustedCmd != cmdToRun {
+		cmdToRun = adjustedCmd
+		rule.Command = cmdToRun
+		if r.db != nil {
+			_ = r.db.SaveVerificationRule(rule)
+		}
+	}
+
+	// Auto-heal commands referencing non-existent script files in workDir or projectRoot
+	parts, parseErr := SplitCommand(cmdToRun)
+	if parseErr == nil && len(parts) >= 2 {
+		first := strings.ToLower(parts[0])
+		if (first == "python" || first == "python3" || first == "node") && !strings.HasPrefix(parts[1], "-") {
+			targetFile := filepath.Join(workDir, parts[1])
+			if _, statErr := os.Stat(targetFile); os.IsNotExist(statErr) {
+				if r.db != nil && task != nil {
+					_, projInfo, _ := r.db.GetProject(task.ProjectID)
+					if projInfo != nil && len(projInfo.Languages) > 0 {
+						defaultCmds := InferTaskBuildCommands(projectRoot, projInfo.Languages, task.Title, task.Description, contextFiles)
+						if len(defaultCmds) > 0 {
+							cmdToRun = defaultCmds[0]
+							rule.Command = cmdToRun
+							_ = r.db.SaveVerificationRule(rule)
+							workDir = ResolveWorkDirForCommand(projectRoot, cmdToRun, contextFiles, hints...)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	result, err := ExecuteCommand(ctx, workDir, cmdToRun, r.options)
 	if err != nil {
 		return result, err
 	}

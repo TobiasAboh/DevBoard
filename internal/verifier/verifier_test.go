@@ -2,6 +2,9 @@ package verifier
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -308,7 +311,7 @@ func TestVerifier_VerifyTask_WithLLMEval_Satisfied(t *testing.T) {
 	}
 	planner := llm.NewPlanner(mockClient, db)
 
-	v := NewVerifier(tempDir, db, tm, r, planner)
+	v := NewVerifier(tempDir, db, tm, r, planner, VerifierOptions{AutoTransition: true, RequireRulesToComplete: true, AutoExplainFailure: true})
 
 	ctx := context.Background()
 	result, err := v.VerifyTask(ctx, task.ID, []string{"main.go"})
@@ -359,7 +362,7 @@ func TestVerifier_VerifyTask_WithLLMEval_NotSatisfied(t *testing.T) {
 	}
 	planner := llm.NewPlanner(mockClient, db)
 
-	v := NewVerifier(tempDir, db, tm, r, planner)
+	v := NewVerifier(tempDir, db, tm, r, planner, VerifierOptions{AutoTransition: true, RequireRulesToComplete: true, AutoExplainFailure: true})
 
 	ctx := context.Background()
 	result, err := v.VerifyTask(ctx, task.ID, []string{"main.go"})
@@ -508,7 +511,7 @@ func TestVerifier_VerifyTask_FailureWithAIExplanation(t *testing.T) {
 	}
 	planner := llm.NewPlanner(mockClient, db)
 
-	v := NewVerifier(tempDir, db, tm, r, planner)
+	v := NewVerifier(tempDir, db, tm, r, planner, VerifierOptions{AutoTransition: true, RequireRulesToComplete: true, AutoExplainFailure: true})
 
 	ctx := context.Background()
 	result, err := v.VerifyTask(ctx, task.ID, []string{"main.go"})
@@ -544,3 +547,118 @@ func TestVerifier_VerifyTask_FailureWithAIExplanation(t *testing.T) {
 		t.Errorf("expected task status %q, got %q", storage.TaskStatusInProgress, detail.Task.Status)
 	}
 }
+
+func TestVerifier_AutoVerificationWithoutExistingRules(t *testing.T) {
+	db, tm, r, tempDir := setupTestEnvironment(t)
+	defer db.Close()
+
+	// Update project metadata to have Go language detected
+	proj, _, _ := db.GetProject("proj-1")
+	_ = db.SaveProject(proj, &project.ProjectInfo{
+		Languages: []string{"Go"},
+	})
+
+	// Create task with NO rules
+	task, err := tm.CreateTask(tasks.CreateTaskRequest{
+		ProjectID:   "proj-1",
+		Title:       "Task without initial rules",
+		Description: "Should infer default project build rule",
+	})
+	if err != nil {
+		t.Fatalf("failed to create task: %v", err)
+	}
+
+	v := NewVerifier(tempDir, db, tm, r, nil)
+	ctx := context.Background()
+
+	result, err := v.VerifyTask(ctx, task.ID, []string{"main.go"})
+	if err != nil {
+		t.Fatalf("VerifyTask failed: %v", err)
+	}
+
+	// It should have generated default rules for Go
+	rules, err := db.GetVerificationRules(task.ID)
+	if err != nil {
+		t.Fatalf("GetVerificationRules failed: %v", err)
+	}
+	if len(rules) == 0 {
+		t.Fatalf("expected default rules to be generated, got 0")
+	}
+
+	if result == nil {
+		t.Fatalf("expected non-nil result")
+	}
+}
+
+func TestVerifier_VerifyTask_MonorepoGoSubmodule(t *testing.T) {
+	db, tm, r, tempDir := setupTestEnvironment(t)
+	defer db.Close()
+
+	// Simulate monorepo: apps/api has go.mod, root does not!
+	apiDir := filepath.Join(tempDir, "apps", "api")
+	_ = os.MkdirAll(apiDir, 0755)
+	_ = os.WriteFile(filepath.Join(tempDir, "package.json"), []byte("{}"), 0644)
+	_ = os.WriteFile(filepath.Join(apiDir, "go.mod"), []byte("module test/api\n\ngo 1.22"), 0644)
+	_ = os.WriteFile(filepath.Join(apiDir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0644)
+
+	proj, _, _ := db.GetProject("proj-1")
+	_ = db.SaveProject(proj, &project.ProjectInfo{
+		Languages: []string{"Go", "TypeScript"},
+	})
+
+	// Create task targeting apps/api
+	task, err := tm.CreateTask(tasks.CreateTaskRequest{
+		ProjectID:   "proj-1",
+		Title:       "Add auth service",
+		Description: "Create a new handler in `apps/api/main.go`",
+	})
+	if err != nil {
+		t.Fatalf("failed to create task: %v", err)
+	}
+
+	v := NewVerifier(tempDir, db, tm, r, nil)
+	ctx := context.Background()
+
+	result, err := v.VerifyTask(ctx, task.ID, []string{"apps/api/main.go"})
+	if err != nil {
+		t.Fatalf("VerifyTask failed: %v", err)
+	}
+
+	if !result.Completed {
+		t.Fatalf("expected task to be completed without monorepo go.mod error, got error: %s", result.Error)
+	}
+}
+
+func TestVerifier_ExtractDiffOrContent_ReadsContextAndDescriptionFiles(t *testing.T) {
+	db, tm, r, tempDir := setupTestEnvironment(t)
+	defer db.Close()
+
+	// Create a file in a subfolder
+	subDir := filepath.Join(tempDir, "apps", "api", "internal", "auth")
+	_ = os.MkdirAll(subDir, 0755)
+	filePath := filepath.Join(subDir, "jwt.go")
+	_ = os.WriteFile(filePath, []byte("package auth\n\ntype TokenService struct{}\n"), 0644)
+
+	task, err := tm.CreateTask(tasks.CreateTaskRequest{
+		ProjectID:   "proj-1",
+		Title:       "Implement TokenService",
+		Description: "Define struct in apps/api/internal/auth/jwt.go",
+	})
+	if err != nil {
+		t.Fatalf("failed to create task: %v", err)
+	}
+
+	detail, _ := tm.GetTask(task.ID)
+	v := NewVerifier(tempDir, db, tm, r, nil)
+
+	// Call extractDiffOrContent with EMPTY changedFiles (simulating manual verify or no new changes)
+	content := v.extractDiffOrContent(context.Background(), detail, nil)
+	if !strings.Contains(content, "TokenService") {
+		t.Errorf("expected content to contain 'TokenService', got: %s", content)
+	}
+	if !strings.Contains(content, "jwt.go") {
+		t.Errorf("expected content to mention 'jwt.go', got: %s", content)
+	}
+}
+
+

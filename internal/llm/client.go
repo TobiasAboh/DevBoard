@@ -6,6 +6,7 @@ type LLMClient interface {
 	GeneratePlan(ctx context.Context, req *PlanRequest) (*PlanResponse, error)
 	EvaluateTaskCompletion(ctx context.Context, req *EvaluationRequest) (*EvaluationResponse, error)
 	ExplainFailure(ctx context.Context, req *FailureExplanationRequest) (*FailureExplanationResponse, error)
+	GenerateDailyTasks(ctx context.Context, req *DailyTaskPromptRequest) (*DailyTaskPromptResponse, error)
 }
 
 type MockClient struct {
@@ -15,6 +16,8 @@ type MockClient struct {
 	EvalErr                    error
 	FailureExplanationResponse *FailureExplanationResponse
 	ExplainErr                 error
+	DailyTasksResponse         *DailyTaskPromptResponse
+	DailyTasksErr              error
 }
 
 var _ LLMClient = (*MockClient)(nil)
@@ -33,4 +36,8 @@ func (mc *MockClient) EvaluateTaskCompletion(ctx context.Context, req *Evaluatio
 
 func (mc *MockClient) ExplainFailure(ctx context.Context, req *FailureExplanationRequest) (*FailureExplanationResponse, error) {
 	return mc.FailureExplanationResponse, mc.ExplainErr
+}
+
+func (mc *MockClient) GenerateDailyTasks(ctx context.Context, req *DailyTaskPromptRequest) (*DailyTaskPromptResponse, error) {
+	return mc.DailyTasksResponse, mc.DailyTasksErr
 }

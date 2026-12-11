@@ -541,45 +541,69 @@ Connect the task manager to the project indexer to build rich task context:
 
 ### Milestone 12 — Wails frontend integration
 
-Connect the backend functionality to the React/TypeScript frontend.
+- [x] Full Go backend integration with Wails runtime in `app.go`.
+- [x] Project selection, persistence, scanning, and indexing via Wails IPC (`OpenProject`, `ListProjects`, `GetActiveProject`).
+- [x] Real-time filesystem watcher connected to verifier with reactive UI updates (`task:status_changed` Wails events).
+- [x] Dedicated, separated modals for Open Project (`NewProjectModal.tsx`) and Task Creation (`NewTaskModal.tsx`).
+- [x] Enhanced responsive Sidebar with live Project Switcher and navigation tabs (`Sidebar.tsx`).
+- [x] Rich task cards with status badges (`todo`, `in_progress`, `verifying`, `completed`, `failed`), interactive test verification triggers (`VerifyTask`), and expandable AI failure explanation diagnostic drawers (`Overview.tsx`).
+- [x] Clean frontend compilation and complete executable binary generation with `wails build`.
 
-The frontend should eventually support:
+**Deliverable:** A usable desktop application. *(Completed; built production executable at `build/bin/toodle.exe`)*
 
-- Project selection and management.
-- Project scanning progress.
-- Task creation and editing.
-- AI-generated plans.
-- Test and verification status.
-- Task completion indicators.
-- Project settings.
-- Language extension management.
+### Milestone 13 — Settings, API configuration & production build
 
-Use Wails events for long-running operations so the UI can receive progress updates without blocking.
+- [x] SQLite `settings` table with key-value persistence (`internal/storage/settings.go`).
+- [x] Live `GeminiClient` HTTP client implementation for AI planning and evaluation (`internal/llm/gemini.go`).
+- [x] Settings modal in frontend UI for managing API keys, models, and preferences (`frontend/src/component/settingsModal.tsx`).
+- [x] Real-time task evaluation animations: top scanline beam (`animate-scanline`), ambient amber glow (`animate-pulse-glow`), and dual-ring radar spinner on verifying cards.
+- [x] Production application packaging with `wails build` generating `build/bin/toodle.exe`.
 
-**Deliverable:** A usable desktop application.
+**Deliverable:** A stable, production-ready Devboard release with live API configuration.
 
-### Milestone 13 — Premium features and release
+### Milestone 14 — Global hotkey verification trigger
 
-Potential premium features:
+Enable manual verification triggering from anywhere on the OS:
+- [x] Register system-level global hotkey (`Alt+V`) that triggers verification even when Devboard is minimized or out of focus.
+- [x] Win32 `RegisterHotKey` loop implemented on dedicated goroutine in `internal/hotkey/hotkey_windows.go`.
+- [x] Scaffolding integrated: `App.TriggerVerification()` in `app.go` and in-app hotkey listener.
 
-- AI task generation.
-- AI failure explanations.
-- Advanced project exploration.
-- Additional AI-powered feedback.
-- Higher usage limits or model tiers.
+**Deliverable:** System-wide instant verification trigger (`Alt+V`).
 
-Before release:
+### Milestone 15 — Desktop system notifications
 
-- Add API key management.
-- Add database migrations.
-- Improve error handling.
-- Optimize indexing and scanning.
-- Package the desktop application.
-- Write documentation.
-- Test with real projects.
-- Collect feedback and fix usability issues.
+Configurable notifications for background verification results:
+- [x] Native OS desktop notifications when background tasks complete or fail via PowerShell WinRT toast API (`internal/notifier/notifier_windows.go`).
+- [x] Configurable notification toggle switches in Settings with smooth transitions and animated track/knob.
+- [x] Web Audio chimes for in-app toasts (rising arpeggio on success, gentle descending tone on failure).
+- [x] Integrated into `app.go` `OnTaskVerified` reading SQLite settings (`notify_complete`, `notify_failure`, `notify_system`).
 
-**Deliverable:** A stable Devboard release.
+**Deliverable:** Real-time desktop alerts on verification outcomes with customizable settings switches.
+
+### Milestone 16 — Autonomous daily task generation (AI Goal-to-Tasks Planner)
+
+AI-assisted task synthesis from high-level developer goals:
+- [x] Developer inputs plain English goals for the day (e.g., "Implement user authentication with JWT and refresh tokens").
+- [x] Devboard inspects project codebase structure, language, AST symbols, and existing tasks.
+- [x] `internal/llm/planner.go` constructs rich context prompt and calls Gemini API (`GenerateDailyTasks`) or fallback mock planner.
+- [x] Backend decomposes goal into modular tasks with titles, descriptions, target files, and build/test verification commands.
+- [x] Interactive two-step review modal (`frontend/src/component/generateTasksModal.tsx`) allowing developers to select/deselect tasks, edit titles/descriptions/commands, and import them in one batch into the project.
+- [x] Main viewport header includes "✨ Plan with AI" button next to "+ New Task".
+- [x] Kanban toolbar kept minimal (redundant task creation buttons removed; action buttons consolidated in main viewport header).
+
+**Deliverable:** Automated AI task decomposition connected to the codebase with one-click import into Devboard.
+
+### Milestone 17 — Miniboard Floating Companion (Spotify-style Miniplayer)
+
+Compact floating always-on-top companion window:
+- [x] Window state manager (`SetMiniboardMode`, `ToggleMiniboard`, `IsMiniboardMode`) resizing to 360x580 at bottom-right corner with `WindowSetAlwaysOnTop(true)`.
+- [x] Global system-wide hotkey `Alt+M` registered in `internal/hotkey/hotkey_windows.go` to toggle Miniboard from anywhere.
+- [x] 3-task focus funnel: displays at most 3 active tasks for the active project; as tasks complete, backlog tasks automatically funnel in.
+- [x] Dedicated Completed tab for the active project with `✓ Verified` badges and expandable AI review feedback.
+- [x] Dual settings integration: "Auto-open on verify" setting toggle switch accessible in both the full Settings modal and inside the Miniboard itself.
+- [x] Full functionality in miniature: manual `► Verify` buttons, error log boxes, `✨ Ask AI` diagnostics, and quick `+ New Task` input.
+
+**Deliverable:** Floating, always-on-top Miniboard companion for single active project focus.
 
 ## 9. Important Architectural Decisions
 
@@ -632,20 +656,26 @@ Current state:
 - The indexer has **not** been implemented.
 - SQLite persistence, task management, AI integration, watcher, and test runner are future milestones.
 
-### First action
+### Current State & Completed Features
 
-Write the scanner tests described in Section 7.
+- **Devboard Core:** Full Go + Wails 2 + React/TypeScript desktop architecture.
+- **Milestone 1-8:** Scanner, indexer, explorer, tasks manager, watcher, runner, and SQLite storage completed and fully tested.
+- **Milestone 9-13:** Gemini LLM integration with automatic verification and prompt engineering.
+- **Tasks Kanban View:** Cross-project Kanban board where tasks for each project are displayed in vertical columns, with instant search, status filtering (`All`, `In Progress`, `Completed`, `Failed`), on-card manual verification, build error display, and on-demand AI diagnostics.
+- **UI & Contrast Refinement:** Resolved sidebar 50% opacity issue (`slideFadeIn` fixed to 100%), improved navigation button contrast, and aligned radio options in Devboard Settings.
+- **Trigger Modes:** Settings option for automatic verification on file save vs. manual verification only.
+- **Milestone 14 Completed:** OS-level global hotkey listener (`Alt+V`) implemented via Windows `RegisterHotKey` in `internal/hotkey`. Triggers task verification across active projects even when Devboard is unfocused or minimized.
+- **Kanban Card Bounds & Vertical Flex Fix:** Resolved card height squashing on smaller window heights by adding `shrink-0` and `min-h-fit` to `KanbanTaskCard`. Cards retain their full vertical height and padding, `mt-auto` pins the footer cleanly, and the column smoothly scrolls (`overflow-y-auto`) rather than truncating/cutting off card footers.
 
-Before changing the implementation, inspect the current `types.go`, `filter.go`, `gitignore.go`, and `scanner.go`. Check that the actual code matches the intended behaviour, especially nested `.gitignore` matching and negation rules.
+- **Milestone 15 Completed:** Native Windows desktop toast notification system implemented in `internal/notifier`. Automatically alerts the developer when tasks pass (`✓ Task Completed`) or fail (`⚠️ Task Needs Attention`) in the background. Includes SQLite-persisted settings toggles (`notify_complete`, `notify_failure`, `notify_system`, `notify_sound`) in Devboard Settings and synthesized Web Audio chimes for in-app toasts.
 
-Do not assume that a proposed implementation is already complete simply because it appears in this handoff.
-
-Once the scanner tests pass, continue with technology detection, then move on to the indexer.
+- **Milestone 16 Completed:** Autonomous Daily Task Generation (AI Goal-to-Tasks Planner). Developers can describe high-level daily goals in plain English; Gemini analyzes the project context, symbols, and languages to synthesize granular tasks with automated verification commands, which can be previewed, customized, and imported directly to the board.
+- **Pragmatic AI Reviewer Guidelines:** Updated task completion evaluation prompts (`internal/llm/prompt.go`) to prevent pedantic rejections. The AI reviewer is explicitly instructed to never penalize developers for implementing features ahead of time (working ahead / doing calculations early), to accept natural string/naming variations and synonyms (e.g. "addition" vs "add"), and to default to passing when core functional progress is delivered.
+- **Decoupled Viewport Top Header & Content Box:** Separated the top header row (`Calculator / Tasks Kanban`, `✨ Plan with AI`, `+ New Task`) from the main content viewport box (`frontend/src/component/viewport.tsx`). The top header row remains fixed at `left-80 right-3 top-3` alongside the `DEVBOARD` title box, ensuring project breadcrumbs never slide behind the `DEVBOARD` title when the sidebar is toggled. The main viewport box below it (`top-[68px] bottom-3 right-3`) smoothly expands from `left-80` to `left-3` to use full screen width.
+- **Milestone 17 Completed:** Miniboard Floating Companion (Spotify-style Miniplayer). Developers can toggle a compact 360x580 always-on-top floating Kanban window (`Alt+M` or header button). Limits visible tasks to a 3-task focus funnel, auto-funnels backlog tasks as tasks complete, provides a dedicated Completed tab, and includes the "Auto-open on verify" setting directly inside both the Miniboard and the full Settings modal.
 
 ---
 
-**Current development position:** Milestone 12 — Wails frontend integration.
-
-**Next task:** Connect Go backend services and event emitters to React/TypeScript frontend.
+**Current development position:** Milestones 1 through 17 fully implemented, verified, and compiled.
 
 **Project name:** Devboard.

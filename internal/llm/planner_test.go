@@ -285,3 +285,59 @@ func TestPlanner_ExplainFailure_NilInputs(t *testing.T) {
 		t.Errorf("expected error for nil execution result")
 	}
 }
+
+func TestPlanner_GenerateDailyTasks(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	proj := &project.Project{
+		ID:        "proj-daily",
+		Name:      "CalculatorApp",
+		RootPath:  "/projects/calc",
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	pInfo := &project.ProjectInfo{
+		Languages: []string{"Python"},
+	}
+	if err := db.SaveProject(proj, pInfo); err != nil {
+		t.Fatalf("failed to save project: %v", err)
+	}
+
+	mockClient := NewMockClient()
+	mockClient.DailyTasksResponse = &DailyTaskPromptResponse{
+		Summary: "Breakdown of multiplication and division features",
+		Tasks: []GeneratedTask{
+			{
+				Title:               "Implement multiplication function",
+				Description:         "Add multiply(a, b) in calc.py with docstrings",
+				TargetFiles:         []string{"calc.py"},
+				VerificationCommand: "pytest tests/test_calc.py",
+			},
+			{
+				Title:               "Implement division with zero check",
+				Description:         "Add divide(a, b) in calc.py raising ValueError on zero divisor",
+				TargetFiles:         []string{"calc.py"},
+				VerificationCommand: "pytest tests/test_calc.py",
+			},
+		},
+	}
+
+	planner := NewPlanner(mockClient, db)
+	ctx := context.Background()
+
+	resp, err := planner.GenerateDailyTasks(ctx, "proj-daily", "Implement multiply and divide")
+	if err != nil {
+		t.Fatalf("GenerateDailyTasks failed: %v", err)
+	}
+
+	if len(resp.Tasks) != 2 {
+		t.Fatalf("expected 2 tasks, got %d", len(resp.Tasks))
+	}
+	if resp.Tasks[0].Title != "Implement multiplication function" {
+		t.Errorf("unexpected task title: %s", resp.Tasks[0].Title)
+	}
+	if resp.Tasks[1].VerificationCommand != "pytest tests/test_calc.py" {
+		t.Errorf("unexpected verification command: %s", resp.Tasks[1].VerificationCommand)
+	}
+}

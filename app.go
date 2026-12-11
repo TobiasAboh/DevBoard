@@ -3,10 +3,18 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
+	"toodle/internal/explorer"
+	"toodle/internal/hotkey"
 	"toodle/internal/indexer"
 	"toodle/internal/llm"
+	"toodle/internal/notifier"
 	"toodle/internal/project"
 	"toodle/internal/runner"
 	"toodle/internal/storage"
@@ -18,16 +26,27 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+type WindowGeometry struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	X      int `json:"x"`
+	Y      int `json:"y"`
+}
+
 type App struct {
-	ctx           context.Context
-	db            *storage.DB
-	tasks         *tasks.TaskManager
-	index         *indexer.ProjectIndex
-	runner        *runner.Runner
-	verifier      *verifier.Verifier
-	watcher       *watcher.Watcher
-	planner       *llm.Planner
-	activeProject *project.Project
+	ctx            context.Context
+	db             *storage.DB
+	tasks          *tasks.TaskManager
+	index          *indexer.ProjectIndex
+	runner         *runner.Runner
+	verifier       *verifier.Verifier
+	watcher        *watcher.Watcher
+	planner        *llm.Planner
+	activeProject  *project.Project
+	hotkeyListener *hotkey.Listener
+	isMiniboard    bool
+	savedGeometry  WindowGeometry
+	windowMu       sync.Mutex
 }
 
 func NewApp() *App {
@@ -45,18 +64,60 @@ func (a *App) startup(ctx context.Context) {
 	a.tasks = tasks.NewTaskManager(db)
 	a.index = indexer.NewProjectIndex()
 	a.runner = runner.NewRunner(db, runner.RunnerOptions{})
-	// Mock or live LLM client can be configured here
-	a.planner = llm.NewPlanner(llm.NewMockClient(), db)
+
+	// Initialize planner using saved API Key and model, or fall back to mock
+	apiKey, _ := db.GetSetting("llm_api_key")
+	model, _ := db.GetSetting("llm_model")
+	if strings.TrimSpace(apiKey) != "" {
+		a.planner = llm.NewPlanner(llm.NewGeminiClient(apiKey, model), db)
+	} else {
+		a.planner = llm.NewPlanner(llm.NewMockClient(), db)
+	}
+
+	// Auto-restore last active project if available
+	lastProjID, err := db.GetSetting("last_active_project_id")
+	if err == nil && lastProjID != "" {
+		proj, _, err := db.GetProject(lastProjID)
+		if err == nil && proj != nil {
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				_, _ = a.OpenProject(proj.Name, proj.RootPath)
+			}()
+		}
+	}
+
+	// Start OS-level global hotkey listener for Alt+V (Verification) and Alt+M (Miniboard)
+	a.hotkeyListener = hotkey.Start(a.ctx, func() {
+		log.Printf("[App] Global hotkey Alt+V triggered!")
+		runtime.EventsEmit(a.ctx, "hotkey:triggered", map[string]string{
+			"key": "Alt+V",
+		})
+		a.checkAutoOpenMiniboard()
+		results, err := a.TriggerVerification()
+		if err != nil {
+			log.Printf("[App] Global hotkey verification error: %v", err)
+		} else {
+			log.Printf("[App] Global hotkey verification completed (%d results)", len(results))
+		}
+	}, func() {
+		log.Printf("[App] Global hotkey Alt+M triggered!")
+		runtime.EventsEmit(a.ctx, "hotkey:triggered", map[string]string{
+			"key": "Alt+M",
+		})
+		_ = a.ToggleMiniboard()
+	})
 }
 
-func (a *App) shutdown(ctx context.Context) error {
+func (a *App) shutdown(ctx context.Context) {
+	if a.hotkeyListener != nil {
+		a.hotkeyListener.Stop()
+	}
 	if a.watcher != nil {
 		_ = a.watcher.Close()
 	}
 	if a.db != nil {
 		_ = a.db.Close()
 	}
-	return nil
 }
 
 func (a *App) SelectFolder() (string, error) {
@@ -67,6 +128,8 @@ func (a *App) SelectFolder() (string, error) {
 }
 
 func (a *App) OpenProject(name string, rootPath string) (*project.Project, error) {
+	rootPath = filepath.Clean(rootPath)
+
 	// 1. Check if project already exists in SQLite, or create new
 	existing, err := a.db.GetProjectByPath(rootPath)
 	if err != nil {
@@ -101,13 +164,116 @@ func (a *App) OpenProject(name string, rootPath string) (*project.Project, error
 	if err := a.index.IndexProject(a.activeProject.RootPath, projectInfo.Files); err != nil {
 		return nil, fmt.Errorf("failed to index project files: %w", err)
 	}
+	allSymbols := a.index.GetAllSymbols()
+	if len(allSymbols) > 0 {
+		_ = a.db.SaveSymbols(a.activeProject.ID, allSymbols)
+	}
 
-	// 4. Initialize Verifier & Watcher for this project
+	// Persist as last active project
+	_ = a.db.SetSetting("last_active_project_id", a.activeProject.ID)
+
+	// 4. Ensure existing tasks in this project have verification rules and sanitize any stuck "verifying" status
+	allTasks, err := a.db.ListTasks(a.activeProject.ID)
+	if err == nil {
+		for _, t := range allTasks {
+			if t.Status == storage.TaskStatusVerifying {
+				inProg := storage.TaskStatusInProgress
+				_, _ = a.tasks.UpdateTask(t.ID, tasks.UpdateTaskRequest{Status: &inProg})
+				t.Status = inProg
+			}
+		}
+		if len(projectInfo.Languages) > 0 {
+			for _, t := range allTasks {
+				rules, err := a.db.GetVerificationRules(t.ID)
+				if err == nil && len(rules) == 0 {
+					var contextFiles []string
+					ctxs, _ := a.db.GetTaskContext(t.ID)
+					for _, c := range ctxs {
+						contextFiles = append(contextFiles, c.FilePath)
+					}
+					cmds := runner.InferTaskBuildCommands(a.activeProject.RootPath, projectInfo.Languages, t.Title, t.Description, contextFiles)
+					for _, cmd := range cmds {
+						rule := &storage.VerificationRule{
+							ID:       uuid.New().String(),
+							TaskID:   t.ID,
+							RuleType: "command",
+							Command:  cmd,
+							Status:   storage.VerificationPending,
+						}
+						_ = a.db.SaveVerificationRule(rule)
+					}
+				}
+			}
+		}
+	}
+
+	// 5. Initialize Verifier & Watcher for this project
 	a.verifier = verifier.NewVerifier(a.activeProject.RootPath, a.db, a.tasks, a.runner, a.planner)
 	a.verifier.OnStatusChange = func(task *storage.Task, oldStatus, newStatus storage.TaskStatus) {
+		if newStatus == storage.TaskStatusVerifying {
+			a.checkAutoOpenMiniboard()
+		}
 		runtime.EventsEmit(a.ctx, "task:status_changed", map[string]any{
 			"task": task, "oldStatus": oldStatus, "newStatus": newStatus,
 		})
+	}
+	a.verifier.OnTaskVerified = func(result *verifier.TaskVerificationResult) {
+		runtime.EventsEmit(a.ctx, "task:verified", result)
+
+		// Desktop & In-App Notifications (Milestone 15)
+		task, err := a.tasks.GetTask(result.TaskID)
+		if err == nil && task != nil {
+			notifyComplete, _ := a.db.GetSetting("notify_complete")
+			notifyFailure, _ := a.db.GetSetting("notify_failure")
+			notifySystem, _ := a.db.GetSetting("notify_system")
+
+			shouldNotifyComplete := notifyComplete == "" || notifyComplete == "true"
+			shouldNotifyFailure := notifyFailure == "" || notifyFailure == "true"
+			shouldNotifySystem := notifySystem == "" || notifySystem == "true"
+
+			if result.Completed && shouldNotifyComplete {
+				runtime.EventsEmit(a.ctx, "task:notification", map[string]any{
+					"title":   fmt.Sprintf("Task Completed: %s", task.Task.Title),
+					"message": "All verification tests and criteria passed!",
+					"status":  "completed",
+					"taskId":  task.Task.ID,
+				})
+				if shouldNotifySystem {
+					go func() {
+						_ = notifier.Send(notifier.Notification{
+							Title:   fmt.Sprintf("✓ Task Completed: %s", task.Task.Title),
+							Message: "All verification tests passed successfully!",
+							Status:  notifier.StatusCompleted,
+							TaskID:  task.Task.ID,
+						})
+					}()
+				}
+			} else if !result.Completed && shouldNotifyFailure {
+				failMsg := "Build or test error encountered. Check diagnosis."
+				if result.Error != "" {
+					lines := strings.Split(strings.TrimSpace(result.Error), "\n")
+					if len(lines) > 0 && strings.TrimSpace(lines[0]) != "" {
+						failMsg = strings.TrimSpace(lines[0])
+					}
+				}
+				runtime.EventsEmit(a.ctx, "task:notification", map[string]any{
+					"title":   fmt.Sprintf("Task Needs Attention: %s", task.Task.Title),
+					"message": failMsg,
+					"status":  "failed",
+					"taskId":  task.Task.ID,
+				})
+				if shouldNotifySystem {
+					go func() {
+						_ = notifier.Send(notifier.Notification{
+							Title:   fmt.Sprintf("⚠️ Task Needs Attention: %s", task.Task.Title),
+							Message: failMsg,
+							Status:  notifier.StatusFailed,
+							TaskID:  task.Task.ID,
+						})
+					}()
+				}
+			}
+		}
 	}
 
 	// Stop previous watcher if switching projects
@@ -116,13 +282,42 @@ func (a *App) OpenProject(name string, rootPath string) (*project.Project, error
 	}
 
 	w, err := watcher.NewWatcher(a.activeProject.RootPath, a.db, a.index, watcher.WatcherOptions{})
-	if err == nil {
+	if err != nil {
+		log.Printf("[App] Failed to create watcher: %v", err)
+	} else {
+		w.SetProjectID(a.activeProject.ID)
 		a.watcher = w
 		a.verifier.AttachWatcher(w)
-		_ = w.AddRecursive(a.activeProject.RootPath)
+		w.OnChange = func(events []watcher.FileChangeEvent) {
+			var paths []string
+			for _, e := range events {
+				if watcher.IsSourceOrConfigFile(e.Path) {
+					paths = append(paths, e.Path)
+				}
+			}
+			if len(paths) == 0 {
+				return
+			}
+			log.Printf("[Watcher] Source file change detected: %v", paths)
+			runtime.EventsEmit(a.ctx, "watcher:file_changed", map[string]any{
+				"files": paths,
+			})
+			runtime.EventsEmit(a.ctx, "project:index_updated", map[string]any{
+				"files":        paths,
+				"projectId":    a.activeProject.ID,
+				"totalFiles":   a.index.TotalFiles(),
+				"totalSymbols": a.index.TotalSymbols(),
+			})
+		}
+		if err := w.AddRecursive(a.activeProject.RootPath); err != nil {
+			log.Printf("[Watcher] AddRecursive warning: %v", err)
+		}
 		go func() {
-			_ = w.Start(a.ctx)
+			if err := w.Start(a.ctx); err != nil && err != context.Canceled {
+				log.Printf("[Watcher] Start exited: %v", err)
+			}
 		}()
+		log.Printf("[Watcher] Successfully started watching %s", a.activeProject.RootPath)
 	}
 
 	return a.activeProject, nil
@@ -139,7 +334,7 @@ func (a *App) ListProjects() ([]project.Project, error) {
 	return a.db.ListProjects()
 }
 
-func (a *App) CreateTask(title, description string) (*storage.Task, error) {
+func (a *App) CreateTask(title, description, verificationCommand string) (*storage.Task, error) {
 	if a.activeProject == nil {
 		return nil, fmt.Errorf("no active project open")
 	}
@@ -148,7 +343,58 @@ func (a *App) CreateTask(title, description string) (*storage.Task, error) {
 		Title:       title,
 		Description: description,
 	}
-	return a.tasks.CreateTask(req)
+	task, err := a.tasks.CreateTask(req)
+	if err != nil {
+		return nil, err
+	}
+
+	// 1. Automatically explore relevant context and symbols in codebase
+	exp := explorer.NewExplorer(a.db, a.index)
+	_, _ = exp.ExploreTask(a.activeProject.RootPath, task, 5)
+
+	// 2. Add verification rules: custom rule if provided and valid, otherwise project default check command
+	trimmedCmd := strings.TrimSpace(verificationCommand)
+	if trimmedCmd != "" && a.activeProject != nil {
+		parts, err := runner.SplitCommand(trimmedCmd)
+		if err == nil && len(parts) >= 2 {
+			first := strings.ToLower(parts[0])
+			if (first == "python" || first == "python3" || first == "node") && !strings.HasPrefix(parts[1], "-") {
+				targetFile := filepath.Join(a.activeProject.RootPath, parts[1])
+				if _, statErr := os.Stat(targetFile); os.IsNotExist(statErr) {
+					// Referenced script does not exist; discard to prevent Errno 2 and fall back to default
+					trimmedCmd = ""
+				}
+			}
+		}
+	}
+
+	if trimmedCmd != "" {
+		rule := &storage.VerificationRule{
+			ID:       uuid.New().String(),
+			TaskID:   task.ID,
+			RuleType: "command",
+			Command:  trimmedCmd,
+			Status:   storage.VerificationPending,
+		}
+		_ = a.db.SaveVerificationRule(rule)
+	} else {
+		_, projectInfo, _ := a.db.GetProject(a.activeProject.ID)
+		if projectInfo != nil && len(projectInfo.Languages) > 0 {
+			cmds := runner.InferTaskBuildCommands(a.activeProject.RootPath, projectInfo.Languages, task.Title, task.Description, nil)
+			for _, cmd := range cmds {
+				rule := &storage.VerificationRule{
+					ID:       uuid.New().String(),
+					TaskID:   task.ID,
+					RuleType: "command",
+					Command:  cmd,
+					Status:   storage.VerificationPending,
+				}
+				_ = a.db.SaveVerificationRule(rule)
+			}
+		}
+	}
+
+	return task, nil
 }
 
 func (a *App) ListTasks() ([]*storage.Task, error) {
@@ -156,6 +402,24 @@ func (a *App) ListTasks() ([]*storage.Task, error) {
 		return []*storage.Task{}, nil
 	}
 	return a.tasks.ListTasks(a.activeProject.ID, tasks.TaskFilter{})
+}
+
+func (a *App) ListAllTasks() ([]*storage.Task, error) {
+	if a.db == nil {
+		return []*storage.Task{}, nil
+	}
+	projects, err := a.db.ListProjects()
+	if err != nil {
+		return nil, err
+	}
+	var all []*storage.Task
+	for _, p := range projects {
+		taskList, err := a.tasks.ListTasks(p.ID, tasks.TaskFilter{})
+		if err == nil {
+			all = append(all, taskList...)
+		}
+	}
+	return all, nil
 }
 
 func (a *App) GetTask(taskID string) (*tasks.TaskDetail, error) {
@@ -167,4 +431,207 @@ func (a *App) VerifyTask(taskID string) (*verifier.TaskVerificationResult, error
 		return nil, fmt.Errorf("verifier not initialized: open a project first")
 	}
 	return a.verifier.VerifyTask(a.ctx, taskID, nil)
+}
+
+// ExplainTaskFailure manually triggers AI failure diagnosis on-demand for a failed task.
+func (a *App) ExplainTaskFailure(taskID string) (*llm.FailureExplanationResponse, error) {
+	if a.verifier == nil {
+		return nil, fmt.Errorf("verifier not initialized: open a project first")
+	}
+	return a.verifier.ExplainTaskFailure(a.ctx, taskID)
+}
+
+// GenerateTaskPlan uses AI to explore codebase context and suggest checklist items + verification rules.
+func (a *App) GenerateTaskPlan(taskID string) (*llm.PlanResponse, error) {
+	if a.planner == nil || a.activeProject == nil {
+		return nil, fmt.Errorf("active project and planner required")
+	}
+	taskDetail, err := a.tasks.GetTask(taskID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get task: %w", err)
+	}
+	exp := explorer.NewExplorer(a.db, a.index)
+	return a.planner.CreatePlan(a.ctx, &taskDetail.Task, exp)
+}
+
+// GenerateDailyTasks decomposes a high-level developer goal into actionable tasks based on codebase context (Milestone 16).
+func (a *App) GenerateDailyTasks(goal string) (*llm.DailyTaskPromptResponse, error) {
+	if a.activeProject == nil {
+		return nil, fmt.Errorf("no active project open: open a project first")
+	}
+	if a.planner == nil {
+		return nil, fmt.Errorf("planner not initialized")
+	}
+	return a.planner.GenerateDailyTasks(a.ctx, a.activeProject.ID, goal)
+}
+
+// TriggerVerification manually verifies all active tasks (scaffolding for Milestone 14 shortcuts).
+func (a *App) TriggerVerification() ([]*verifier.TaskVerificationResult, error) {
+	if a.verifier == nil || a.activeProject == nil {
+		return nil, fmt.Errorf("no active project or verifier")
+	}
+	allTasks, err := a.tasks.ListTasks(a.activeProject.ID, tasks.TaskFilter{})
+	if err != nil {
+		return nil, err
+	}
+	var inProgressTasks []*storage.Task
+	for _, t := range allTasks {
+		if t.Status == storage.TaskStatusInProgress || t.Status == storage.TaskStatusVerifying {
+			inProgressTasks = append(inProgressTasks, t)
+		}
+	}
+	return a.verifier.VerifyAffectedTasks(a.ctx, inProgressTasks, nil)
+}
+
+// GetSettings retrieves all persisted configuration keys.
+func (a *App) GetSettings() (map[string]string, error) {
+	if a.db == nil {
+		return map[string]string{}, nil
+	}
+	return a.db.GetAllSettings()
+}
+
+// SaveSetting stores a configuration key and reloads services if necessary.
+func (a *App) SaveSetting(key, value string) error {
+	if a.db == nil {
+		return fmt.Errorf("database not initialized")
+	}
+	if err := a.db.SetSetting(key, value); err != nil {
+		return err
+	}
+	if key == "llm_api_key" || key == "llm_model" {
+		apiKey, _ := a.db.GetSetting("llm_api_key")
+		model, _ := a.db.GetSetting("llm_model")
+		if strings.TrimSpace(apiKey) != "" {
+			a.planner = llm.NewPlanner(llm.NewGeminiClient(apiKey, model), a.db)
+		} else {
+			a.planner = llm.NewPlanner(llm.NewMockClient(), a.db)
+		}
+		if a.verifier != nil {
+			a.verifier.SetPlanner(a.planner)
+		}
+	}
+	return nil
+}
+
+// GetProjectIndexStats returns stats about the current in-memory & database index.
+func (a *App) GetProjectIndexStats() (map[string]any, error) {
+	if a.index == nil || a.activeProject == nil {
+		return map[string]any{
+			"totalFiles":   0,
+			"totalSymbols": 0,
+			"projectId":    "",
+		}, nil
+	}
+	return map[string]any{
+		"totalFiles":   a.index.TotalFiles(),
+		"totalSymbols": a.index.TotalSymbols(),
+		"projectId":    a.activeProject.ID,
+	}, nil
+}
+
+func (a *App) checkAutoOpenMiniboard() {
+	if a.db != nil {
+		if val, _ := a.db.GetSetting("miniboard_on_verify"); val == "true" {
+			_ = a.SetMiniboardMode(true)
+		}
+	}
+}
+
+// IsMiniboardMode returns whether the window is currently in compact Miniboard mode.
+func (a *App) IsMiniboardMode() bool {
+	a.windowMu.Lock()
+	defer a.windowMu.Unlock()
+	return a.isMiniboard
+}
+
+// ToggleMiniboard switches between full Devboard window and compact Miniboard.
+func (a *App) ToggleMiniboard() error {
+	return a.SetMiniboardMode(!a.IsMiniboardMode())
+}
+
+// SetMiniboardMode sets the window to compact floating Miniboard (always-on-top) or restores the full window.
+func (a *App) SetMiniboardMode(enable bool) error {
+	a.windowMu.Lock()
+	defer a.windowMu.Unlock()
+
+	if a.isMiniboard == enable {
+		return nil
+	}
+
+	if enable {
+		// 1. Save current window bounds before shrinking
+		w, h := runtime.WindowGetSize(a.ctx)
+		x, y := runtime.WindowGetPosition(a.ctx)
+		if w >= 400 && h >= 400 {
+			a.savedGeometry = WindowGeometry{Width: w, Height: h, X: x, Y: y}
+		} else if a.savedGeometry.Width == 0 {
+			a.savedGeometry = WindowGeometry{Width: 1024, Height: 768, X: 100, Y: 100}
+		}
+
+		miniW := 360
+		miniH := 580
+		posX := 100
+		posY := 100
+
+		screens, err := runtime.ScreenGetAll(a.ctx)
+		if err == nil && len(screens) > 0 {
+			var targetScreen runtime.Screen
+			for _, s := range screens {
+				if s.IsCurrent {
+					targetScreen = s
+					break
+				}
+			}
+			if targetScreen.Size.Width == 0 {
+				for _, s := range screens {
+					if s.IsPrimary {
+						targetScreen = s
+						break
+					}
+				}
+			}
+			if targetScreen.Size.Width == 0 {
+				targetScreen = screens[0]
+			}
+
+			if targetScreen.Size.Width > 0 {
+				posX = targetScreen.Size.Width - miniW - 24
+				posY = targetScreen.Size.Height - miniH - 52
+				if posX < 0 {
+					posX = 0
+				}
+				if posY < 0 {
+					posY = 0
+				}
+			}
+		}
+
+		runtime.WindowSetSize(a.ctx, miniW, miniH)
+		runtime.WindowSetPosition(a.ctx, posX, posY)
+		runtime.WindowSetAlwaysOnTop(a.ctx, true)
+		runtime.WindowShow(a.ctx)
+		runtime.WindowUnminimise(a.ctx)
+		a.isMiniboard = true
+	} else {
+		runtime.WindowSetAlwaysOnTop(a.ctx, false)
+		restoreW := a.savedGeometry.Width
+		restoreH := a.savedGeometry.Height
+		if restoreW < 600 {
+			restoreW = 1024
+		}
+		if restoreH < 500 {
+			restoreH = 768
+		}
+		runtime.WindowSetSize(a.ctx, restoreW, restoreH)
+		if a.savedGeometry.X >= 0 && a.savedGeometry.Y >= 0 {
+			runtime.WindowSetPosition(a.ctx, a.savedGeometry.X, a.savedGeometry.Y)
+		}
+		runtime.WindowShow(a.ctx)
+		runtime.WindowUnminimise(a.ctx)
+		a.isMiniboard = false
+	}
+
+	runtime.EventsEmit(a.ctx, "miniboard:mode_changed", a.isMiniboard)
+	return nil
 }

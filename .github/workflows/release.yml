@@ -1,0 +1,149 @@
+name: Release Devboard
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+
+      - name: Build Windows Portable & NSIS Installer
+        run: wails build -nsis
+
+      - name: Rename Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/bin/toodle.exe dist/DevBoard-windows-amd64.exe
+          Copy-Item build/bin/toodle-amd64-installer.exe dist/DevBoard-windows-amd64-installer.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: dist/*
+
+  build-macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            platform: darwin/arm64
+          - arch: amd64
+            platform: darwin/amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+
+      - name: Build macOS (${{ matrix.arch }})
+        run: wails build -platform ${{ matrix.platform }}
+
+      - name: Package .dmg
+        run: |
+          mkdir -p dist dmg-stage
+          cp -R build/bin/toodle.app "dmg-stage/DevBoard.app"
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "DevBoard" -srcfolder dmg-stage -ov -format UDZO "dist/DevBoard-macos-${{ matrix.arch }}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}-artifacts
+          path: dist/*
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Linux WebKit2GTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev dpkg-dev
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+
+      - name: Build Linux binary
+        run: wails build -platform linux/amd64
+
+      - name: Package .deb and .tar.gz
+        run: |
+          mkdir -p dist
+          cp build/bin/toodle dist/devboard
+          tar -czf dist/DevBoard-linux-amd64.tar.gz -C dist devboard
+          rm dist/devboard
+
+          PKG="devboard-pkg"
+          mkdir -p "$PKG/DEBIAN" "$PKG/usr/local/bin"
+          cp build/bin/toodle "$PKG/usr/local/bin/devboard"
+          chmod +x "$PKG/usr/local/bin/devboard"
+          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION:-0.1.0}"
+          cat <<EOF > "$PKG/DEBIAN/control"
+          Package: devboard
+          Version: ${VERSION}
+          Section: devel
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Tobias Aboh <tobiasaboh@gmail.com>
+          Description: Codebase-aware task manager for developers
+          EOF
+          dpkg-deb --build "$PKG" dist/DevBoard-linux-amd64.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: dist/*
+
+  publish-release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

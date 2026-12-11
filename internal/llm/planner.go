@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"toodle/internal/explorer"
 	"toodle/internal/runner"
@@ -130,4 +131,60 @@ func (p *Planner) ExplainFailure(ctx context.Context, task *storage.Task, failed
 	}
 
 	return p.client.ExplainFailure(ctx, req)
+}
+
+func (p *Planner) GenerateDailyTasks(ctx context.Context, projectID, goal string) (*DailyTaskPromptResponse, error) {
+	if strings.TrimSpace(goal) == "" {
+		return nil, fmt.Errorf("goal cannot be empty")
+	}
+
+	project, projectInfo, err := p.db.GetProject(projectID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch project: %w", err)
+	}
+	if project == nil {
+		return nil, fmt.Errorf("project not found: %s", projectID)
+	}
+
+	var languages []string
+	summary := fmt.Sprintf("Project: %s at %s", project.Name, project.RootPath)
+	if projectInfo != nil {
+		languages = projectInfo.Languages
+	}
+
+	// Fetch real project files from SQLite project_files table
+	files, err := p.db.GetFiles(projectID)
+	if err == nil && len(files) > 0 {
+		var fileNames []string
+		for _, f := range files {
+			if strings.HasPrefix(f.Path, ".") || strings.Contains(f.Path, "__pycache__") || strings.Contains(f.Path, "node_modules") {
+				continue
+			}
+			fileNames = append(fileNames, f.Path)
+			if len(fileNames) >= 30 {
+				break
+			}
+		}
+		if len(fileNames) > 0 {
+			summary += fmt.Sprintf(". Existing project files: %s", strings.Join(fileNames, ", "))
+		}
+	}
+
+	// Fetch existing task titles to avoid duplicate suggestions
+	var existingTitles []string
+	tasks, err := p.db.ListTasks(projectID)
+	if err == nil {
+		for _, t := range tasks {
+			existingTitles = append(existingTitles, t.Title)
+		}
+	}
+
+	req := &DailyTaskPromptRequest{
+		Goal:              goal,
+		DetectedLanguages: languages,
+		ProjectSummary:    summary,
+		ExistingTasks:     existingTitles,
+	}
+
+	return p.client.GenerateDailyTasks(ctx, req)
 }

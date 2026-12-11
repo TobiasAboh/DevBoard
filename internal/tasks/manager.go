@@ -114,6 +114,8 @@ func (tm *TaskManager) ListTasks(projectID string, filter TaskFilter) ([]*storag
 		return nil, fmt.Errorf("failed to list tasks: %w", err)
 	}
 
+	SortTasksByPriority(allTasks)
+
 	if filter.Status == nil {
 		return allTasks, nil
 	}

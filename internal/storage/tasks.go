@@ -60,7 +60,7 @@ func (db *DB) GetTask(id string) (*Task, error) {
 func (db *DB) ListTasks(projectID string) ([]*Task, error) {
 	query := `
 	SELECT id, project_id, title, description, status, created_at, updated_at
-	FROM tasks WHERE project_id = ? ORDER BY created_at DESC;
+	FROM tasks WHERE project_id = ? ORDER BY created_at ASC;
 	`
 	rows, err := db.conn.Query(query, projectID)
 	if err != nil {

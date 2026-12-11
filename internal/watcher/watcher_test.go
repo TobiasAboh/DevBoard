@@ -121,6 +121,105 @@ func ServiceHandler() {}
 	}
 }
 
+func TestWatcher_HandleBatch_UpdatesDatabaseAndIndex(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	tempDir := t.TempDir()
+	proj := &project.Project{
+		ID:        "proj-indexer-test",
+		Name:      "IndexTestProj",
+		RootPath:  tempDir,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	if err := db.SaveProject(proj, nil); err != nil {
+		t.Fatalf("failed to save project: %v", err)
+	}
+
+	sourceFile := filepath.Join(tempDir, "calculator.py")
+	code := `def add(a, b):
+    return a + b
+
+def subtract(a, b):
+    return a - b
+`
+	if err := os.WriteFile(sourceFile, []byte(code), 0644); err != nil {
+		t.Fatalf("failed to write source: %v", err)
+	}
+
+	idx := indexer.NewProjectIndex()
+	w, err := NewWatcher(tempDir, db, idx, WatcherOptions{})
+	if err != nil {
+		t.Fatalf("failed to create watcher: %v", err)
+	}
+	defer w.Close()
+	w.SetProjectID(proj.ID)
+
+	relPath := "calculator.py"
+	batch := []FileChangeEvent{
+		{
+			Path:      relPath,
+			FullPath:  sourceFile,
+			Type:      ChangeCreate,
+			Timestamp: time.Now(),
+		},
+	}
+
+	// Process batch: incremental index & database update
+	w.HandleBatch(batch)
+
+	// 1. Verify in-memory index
+	fileIdx, exists := idx.GetFileIndex(relPath)
+	if !exists || fileIdx == nil {
+		t.Fatalf("expected file %s to be in in-memory index", relPath)
+	}
+	if len(fileIdx.Symbols) < 2 {
+		t.Errorf("expected at least 2 symbols in index, got %d", len(fileIdx.Symbols))
+	}
+
+	// 2. Verify database project_files
+	dbFile, err := db.GetFile(proj.ID, relPath)
+	if err != nil || dbFile == nil {
+		t.Fatalf("expected file record in db: %v", err)
+	}
+	if dbFile.ContentHash == "" {
+		t.Errorf("expected non-empty content hash in db")
+	}
+
+	// 3. Verify database symbols
+	dbSymbols, err := db.GetSymbolsByFile(proj.ID, relPath)
+	if err != nil {
+		t.Fatalf("failed to get symbols from db: %v", err)
+	}
+	if len(dbSymbols) < 2 {
+		t.Errorf("expected at least 2 symbols in db, got %d", len(dbSymbols))
+	}
+
+	// 4. Delete file batch
+	deleteBatch := []FileChangeEvent{
+		{
+			Path:      relPath,
+			FullPath:  sourceFile,
+			Type:      ChangeDelete,
+			Timestamp: time.Now(),
+		},
+	}
+	w.HandleBatch(deleteBatch)
+
+	if _, exists := idx.GetFileIndex(relPath); exists {
+		t.Errorf("expected file %s to be purged from index", relPath)
+	}
+	deletedDbFile, _ := db.GetFile(proj.ID, relPath)
+	if deletedDbFile != nil {
+		t.Errorf("expected file to be purged from db")
+	}
+	remainingSymbols, _ := db.GetSymbolsByFile(proj.ID, relPath)
+	if len(remainingSymbols) != 0 {
+		t.Errorf("expected symbols to be purged from db, got %d", len(remainingSymbols))
+	}
+}
+
 func TestWatcher_FindAffectedTasks(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -258,5 +357,74 @@ func TestWatcher_Start_Debouncing(t *testing.T) {
 
 	if count != 1 {
 		t.Errorf("expected exactly 1 debounced batch, got %d", count)
+	}
+}
+
+func TestWatcher_FindAffectedTasks_FallbackWithoutContext(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	tempDir := t.TempDir()
+	proj := &project.Project{
+		ID:        "proj-fb",
+		Name:      "FallbackProj",
+		RootPath:  tempDir,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	_ = db.SaveProject(proj, nil)
+
+	// Task with NO task_context rows
+	task := &storage.Task{
+		ID:        "task-no-ctx",
+		ProjectID: "proj-fb",
+		Title:     "General Task",
+		Status:    storage.TaskStatusInProgress,
+	}
+	_ = db.CreateTask(task)
+
+	w, err := NewWatcher(tempDir, db, nil, WatcherOptions{})
+	if err != nil {
+		t.Fatalf("failed to create watcher: %v", err)
+	}
+	defer w.Close()
+	w.SetProjectID("proj-fb")
+
+	affected, err := w.FindAffectedTasks([]string{"src/anything.go"})
+	if err != nil {
+		t.Fatalf("FindAffectedTasks failed: %v", err)
+	}
+
+	if len(affected) != 1 {
+		t.Fatalf("expected 1 affected task as fallback, got %d", len(affected))
+	}
+	if affected[0].ID != "task-no-ctx" {
+		t.Errorf("expected task-no-ctx, got %s", affected[0].ID)
+	}
+}
+
+func TestWatcher_ShouldSkipPath(t *testing.T) {
+	w := &Watcher{}
+
+	cases := []struct {
+		path     string
+		expected bool
+	}{
+		{"toodle.db", true},
+		{"toodle.db-wal", true},
+		{".git/HEAD", true},
+		{"node_modules/pkg/index.js", true},
+		{"src/component.tsx~", true},
+		{".vscode/settings.json", true},
+		{"main.go", false},
+		{"internal/watcher/watcher.go", false},
+		{"src/App.tsx", false},
+	}
+
+	for _, c := range cases {
+		got := w.shouldSkipPath(c.path)
+		if got != c.expected {
+			t.Errorf("shouldSkipPath(%q) = %v; want %v", c.path, got, c.expected)
+		}
 	}
 }

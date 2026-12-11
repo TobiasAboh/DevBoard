@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Devboard — Codebase-Aware Task Manager</title>
+  <meta
+    name="description"
+    content="Devboard is a local-first desktop task manager that plans tasks from your codebase, auto-verifies them on save, and diagnoses failures with AI."
+  />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css?v=4" />
+</head>
+<body>
+  <!-- Ambient Background -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-top" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-mid" aria-hidden="true"></div>
+
+  <!-- Floating Pill Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">DEVBOARD</span>
+        <span class="brand-version">v0.1</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#demo-taskman">Taskman</a>
+        <a href="#demo-verify">Auto-Verify</a>
+        <a href="#demo-diagnose">AI Diagnosis</a>
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+      </nav>
+
+      <div class="header-actions">
+        <a
+          href="https://github.com/TobiasAboh/DevBoard"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-slate btn-sm"
+          aria-label="Devboard on GitHub"
+        >
+          <svg class="icon-14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0.3C5.37 0.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.28-.01-1.04-.02-2.04-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22 0 1.61-.01 2.9-.01 3.3 0 .32.22.7.82.58C20.57 22.1 24 17.6 24 12.3 24 5.67 18.63 0.3 12 0.3z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="#download" class="btn btn-primary btn-sm">
+          <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Download</span>
+        </a>
+      </div>
+
+      <button
+        type="button"
+        class="mobile-menu-btn"
+        id="mobile-menu-btn"
+        aria-label="Toggle Menu"
+        aria-expanded="false"
+      >
+        menu
+      </button>
+    </div>
+
+    <!-- Mobile Dropdown -->
+    <div class="mobile-nav" id="mobile-nav">
+      <a href="#demo-taskman">Taskman AI</a>
+      <a href="#demo-verify">Auto-Verify</a>
+      <a href="#demo-diagnose">AI Diagnosis</a>
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/TobiasAboh/DevBoard" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-container">
+        <div class="hero-badge">
+          <span class="status-dot emerald"></span>
+          <span>Local-First Desktop App</span>
+          <span class="badge-sep">•</span>
+          <span class="mono">Go + Wails 2 + SQLite</span>
+        </div>
+
+        <h1 class="hero-title">
+          Tasks that know when<br />
+          <span class="text-gradient">your code is done.</span>
+        </h1>
+
+        <p class="hero-subtitle">
+          Plan tasks from your codebase, auto-verify progress on save, and diagnose test failures in one place.
+        </p>
+
+        <div class="hero-cta-group">
+          <a
+            href="./downloads/DevBoard-windows-amd64.exe"
+            download="DevBoard-windows-amd64.exe"
+            class="btn btn-primary btn-lg dl-trigger"
+            id="hero-primary-download"
+            data-dl-key="windows-portable"
+          >
+            <span id="hero-os-icon" class="os-icon-slot" aria-hidden="true"></span>
+            <span id="hero-download-label">Download for Windows</span>
+          </a>
+          <a href="#demo-taskman" class="btn btn-taskman btn-lg">
+            <span>▶</span>
+            <span>Watch Demos</span>
+          </a>
+        </div>
+
+        <div class="hero-meta">
+          <span class="meta-item">
+            <span class="status-dot emerald small"></span>
+            Windows, macOS &amp; Linux
+          </span>
+          <span class="meta-divider">•</span>
+          <span class="meta-item mono">~17 MB Binary</span>
+          <span class="meta-divider">•</span>
+          <span class="meta-item">BYO Gemini Key</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         DEMO 1: Taskman AI Planner
+         ================================================================== -->
+    <section class="demo-section" id="demo-taskman" aria-label="Taskman AI planner demonstration">
+      <div class="container">
+        <div class="demo-section-head">
+          <div class="demo-eyebrow-row">
+            <span class="section-eyebrow">TASKMAN AI PLANNER</span>
+          </div>
+          <h2 class="demo-heading">Generate tasks with ease</h2>
+          <p class="demo-lead">Generate step by step tasks by describing what you are trying to achieve.</p>
+        </div>
+
+        <div class="demo-phase-bar" id="tm-phase-bar" aria-hidden="true">
+          <div class="phase-step active" data-phase="prompt"><span class="phase-num">01</span><span>Describe Goal</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="scan"><span class="phase-num">02</span><span>Scan Repo</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="plan"><span class="phase-num">03</span><span>Order Tasks</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="import"><span class="phase-num">04</span><span>Import</span></div>
+        </div>
+
+        <div class="demo-stage" id="tm-stage">
+          <!-- Left: Taskman Prompt & Repo Context -->
+          <div class="demo-window tm-input-pane">
+            <div class="board-topbar">
+              <div class="board-brand">
+                <span>✨</span>
+                <span class="board-title">TASKMAN</span>
+                <span class="board-slash">/</span>
+                <span class="board-project">pulse-analytics</span>
+              </div>
+              <div class="watcher-chip" id="tm-status-chip">
+                <span class="watcher-chip-dot"></span>
+                <span id="tm-status-text">Ready</span>
+              </div>
+            </div>
+
+            <div class="tm-body">
+              <div class="tm-prompt-question">What features do you want to build today?</div>
+              <div class="tm-prompt-area">
+                <span id="tm-prompt-text"></span><span class="editor-cursor"></span>
+              </div>
+
+              <div class="tm-scan-block">
+                <div class="tm-field-label">INDEXED REPO CONTEXT</div>
+                <div class="tm-context-pills">
+                  <span class="tm-ctx-pill mono" id="tm-ctx-1">src/hooks/useMetrics.ts</span>
+                  <span class="tm-ctx-pill mono" id="tm-ctx-2">src/utils/exportCsv.ts</span>
+                  <span class="tm-ctx-pill mono" id="tm-ctx-3">src/components/ChartBar.tsx</span>
+                  <span class="tm-ctx-pill mono" id="tm-ctx-4">vitest.config.ts</span>
+                </div>
+              </div>
+
+              <div class="tm-action-row">
+                <span class="tm-hint-text mono" id="tm-hint-text">Waiting for goal...</span>
+                <div class="tm-generate-pill" id="tm-generate-pill">
+                  <span>✨</span>
+                  <span id="tm-generate-label">Generate Plan</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center Bridge -->
+          <div class="signal-bridge" id="tm-bridge" aria-hidden="true">
+            <div class="signal-track"><div class="signal-beam"></div></div>
+            <div class="signal-node">
+              <span class="signal-node-dot"></span>
+              <span class="signal-node-label mono" id="tm-bridge-label">Taskman AI</span>
+            </div>
+          </div>
+
+          <!-- Right: Generated Priority-Ordered Tasks -->
+          <div class="demo-window tm-output-pane">
+            <div class="board-topbar">
+              <div class="board-brand">
+                <span class="brand-dot"></span>
+                <span class="board-title">PROPOSED PLAN</span>
+              </div>
+              <span class="tm-count-badge mono" id="tm-plan-count">0 tasks</span>
+            </div>
+
+            <div class="tm-plan-list">
+              <div class="tm-plan-card" id="tm-card-1">
+                <div class="tm-plan-top">
+                  <span class="tm-order-num mono">01</span>
+                  <span class="tm-plan-title">Add date range filter to useMetrics hook</span>
+                  <span class="tm-tier-badge">Core State</span>
+                </div>
+                <div class="tm-plan-meta">
+                  <code class="code-pill path">src/hooks/useMetrics.ts</code>
+                  <code class="code-pill cmd">tsc --noEmit</code>
+                </div>
+              </div>
+
+              <div class="tm-plan-card" id="tm-card-2">
+                <div class="tm-plan-top">
+                  <span class="tm-order-num mono">02</span>
+                  <span class="tm-plan-title">Build exportCsv helper &amp; toolbar button</span>
+                  <span class="tm-tier-badge">UI &amp; Export</span>
+                </div>
+                <div class="tm-plan-meta">
+                  <code class="code-pill path">src/utils/exportCsv.ts</code>
+                  <code class="code-pill cmd">npm run build</code>
+                </div>
+              </div>
+
+              <div class="tm-plan-card" id="tm-card-3">
+                <div class="tm-plan-top">
+                  <span class="tm-order-num mono">03</span>
+                  <span class="tm-plan-title">Add Vitest specs for bounds &amp; CSV escaping</span>
+                  <span class="tm-tier-badge test">Tests Last</span>
+                </div>
+                <div class="tm-plan-meta">
+                  <code class="code-pill path">src/utils/exportCsv.test.ts</code>
+                  <code class="code-pill cmd">npx vitest run</code>
+                </div>
+              </div>
+            </div>
+
+            <div class="tm-import-bar">
+              <span class="tm-import-note" id="tm-import-note">Foundational code first, tests last</span>
+              <div class="tm-import-btn" id="tm-import-btn">
+                <span id="tm-import-btn-text">+ Import 3 Tasks</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         DEMO 2: Auto-Verification on Save
+         ================================================================== -->
+    <section class="demo-section" id="demo-verify" aria-label="Auto-verification demonstration">
+      <div class="container">
+        <div class="demo-section-head">
+          <div class="demo-eyebrow-row">
+            <span class="section-eyebrow">AUTO-VERIFICATION</span>
+          </div>
+          <h2 class="demo-heading">Save your file. Tasks verify themselves.</h2>
+          <p class="demo-lead">Devboard watches your repo, runs build &amp; test checks silently, and checks off completed tasks.</p>
+        </div>
+
+        <div class="demo-phase-bar" id="verify-phase-bar" aria-hidden="true">
+          <div class="phase-step active" data-phase="write"><span class="phase-num">01</span><span>Write Code</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="save"><span class="phase-num">02</span><span>Save File</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="verify"><span class="phase-num">03</span><span>Auto-Verify</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="done"><span class="phase-num">04</span><span>Verified</span></div>
+        </div>
+
+        <div class="demo-stage" id="demo-stage">
+          <!-- Left: Go Editor -->
+          <div class="demo-window editor-pane">
+            <div class="editor-topbar">
+              <div class="editor-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="editor-tabs">
+                <div class="editor-tab active" id="tab-jwt">
+                  <span class="file-lang go">GO</span>
+                  <span>jwt.go</span>
+                  <span class="unsaved-dot" id="unsaved-jwt"></span>
+                </div>
+                <div class="editor-tab" id="tab-jwt-test">
+                  <span class="file-lang test">TEST</span>
+                  <span>jwt_test.go</span>
+                  <span class="unsaved-dot" id="unsaved-jwt-test"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="editor-body">
+              <div class="editor-gutter" aria-hidden="true">
+                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+              </div>
+              <pre class="editor-code" aria-live="off"><code id="editor-code-output"></code><span class="editor-cursor"></span></pre>
+
+              <div class="save-flash-pill" id="save-flash-pill" aria-hidden="true">
+                <kbd>Ctrl</kbd> + <kbd>S</kbd>
+                <span class="save-flash-text">Saved</span>
+              </div>
+            </div>
+
+            <div class="editor-statusbar">
+              <span class="mono" id="editor-filepath">apps/api/internal/auth/jwt.go</span>
+              <span class="editor-status-right mono">Go 1.24</span>
+            </div>
+          </div>
+
+          <!-- Center Bridge -->
+          <div class="signal-bridge" id="signal-bridge" aria-hidden="true">
+            <div class="signal-track"><div class="signal-beam"></div></div>
+            <div class="signal-node">
+              <span class="signal-node-dot"></span>
+              <span class="signal-node-label mono" id="signal-label">FS Watch</span>
+            </div>
+          </div>
+
+          <!-- Right: Devboard Feed -->
+          <div class="demo-window board-pane">
+            <div class="board-topbar">
+              <div class="board-brand">
+                <span class="brand-dot"></span>
+                <span class="board-title">DEVBOARD</span>
+                <span class="board-slash">/</span>
+                <span class="board-project">fashion-store</span>
+              </div>
+              <div class="watcher-chip" id="watcher-chip">
+                <span class="watcher-chip-dot"></span>
+                <span id="watcher-chip-text">Monitoring</span>
+              </div>
+            </div>
+
+            <div class="board-progress-wrap">
+              <div class="board-progress-meta">
+                <span class="board-progress-label">Sprint Verification</span>
+                <span class="board-progress-count mono" id="board-progress-count">1 / 3 Verified</span>
+              </div>
+              <div class="board-progress-track">
+                <div class="board-progress-fill" id="board-progress-fill" style="width: 33.33%;"></div>
+              </div>
+            </div>
+
+            <div class="board-tasks">
+              <div class="loop-task-card is-verified" id="loop-task-1">
+                <div class="loop-scanline"></div>
+                <div class="loop-task-row">
+                  <div class="loop-task-left">
+                    <span class="loop-check">
+                      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path class="check-path" d="M3.5 8.5L6.5 11.5L12.5 4.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </span>
+                    <div class="loop-task-text">
+                      <span class="loop-task-title">Define JWT Claims &amp; TokenPair structs</span>
+                      <span class="loop-task-file mono">apps/api/internal/auth/jwt.go</span>
+                    </div>
+                  </div>
+                  <span class="loop-badge verified">Verified</span>
+                </div>
+              </div>
+
+              <div class="loop-task-card is-active" id="loop-task-2">
+                <div class="loop-scanline"></div>
+                <div class="loop-task-row">
+                  <div class="loop-task-left">
+                    <span class="loop-check">
+                      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path class="check-path" d="M3.5 8.5L6.5 11.5L12.5 4.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </span>
+                    <div class="loop-task-text">
+                      <span class="loop-task-title">Implement GenerateTokenPair method</span>
+                      <span class="loop-task-file mono">apps/api/internal/auth/jwt.go</span>
+                    </div>
+                  </div>
+                  <span class="loop-badge in-progress" id="loop-badge-2">In Progress</span>
+                </div>
+                <div class="loop-detail-drawer" id="loop-drawer-2">
+                  <div class="loop-detail-inner">
+                    <div class="loop-runner-chip" id="loop-runner-2">
+                      <span class="runner-dot"></span>
+                      <span class="mono" id="loop-runner-text-2">go build ./...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="loop-task-card" id="loop-task-3">
+                <div class="loop-scanline"></div>
+                <div class="loop-task-row">
+                  <div class="loop-task-left">
+                    <span class="loop-check">
+                      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path class="check-path" d="M3.5 8.5L6.5 11.5L12.5 4.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </span>
+                    <div class="loop-task-text">
+                      <span class="loop-task-title">Add unit tests for TokenService</span>
+                      <span class="loop-task-file mono">apps/api/internal/auth/jwt_test.go</span>
+                    </div>
+                  </div>
+                  <span class="loop-badge queued" id="loop-badge-3">Queued</span>
+                </div>
+                <div class="loop-detail-drawer" id="loop-drawer-3">
+                  <div class="loop-detail-inner">
+                    <div class="loop-runner-chip" id="loop-runner-3">
+                      <span class="runner-dot"></span>
+                      <span class="mono" id="loop-runner-text-3">go test -v ./internal/auth/...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="board-complete-banner" id="board-complete-banner">
+              <span class="status-dot emerald small"></span>
+              <span>All tasks automatically verified — ready to commit</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         DEMO 3: AI Failure Diagnosis
+         ================================================================== -->
+    <section class="demo-section" id="demo-diagnose" aria-label="AI failure diagnosis demonstration">
+      <div class="container">
+        <div class="demo-section-head">
+          <div class="demo-eyebrow-row">
+            <span class="section-eyebrow">AI FAILURE DIAGNOSIS</span>
+          </div>
+          <h2 class="demo-heading">Pinpoint why a check failed — instantly.</h2>
+          <p class="demo-lead">Inspect raw compiler or test errors inline, or ask AI for the exact file, root cause, and fix.</p>
+        </div>
+
+        <div class="demo-phase-bar" id="ai-phase-bar" aria-hidden="true">
+          <div class="phase-step active" data-phase="fail"><span class="phase-num">01</span><span>Test Fails</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="ask"><span class="phase-num">02</span><span>Ask AI</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="analyze"><span class="phase-num">03</span><span>Diagnose</span></div>
+          <span class="phase-chevron">›</span>
+          <div class="phase-step" data-phase="fix"><span class="phase-num">04</span><span>Fix Ready</span></div>
+        </div>
+
+        <div class="demo-stage" id="ai-stage">
+          <!-- Left: Failed Task & Pytest Error -->
+          <div class="demo-window ai-error-pane">
+            <div class="board-topbar">
+              <div class="board-brand">
+                <span class="brand-dot rose-dot"></span>
+                <span class="board-title">DEVBOARD</span>
+                <span class="board-slash">/</span>
+                <span class="board-project">invoice-engine</span>
+              </div>
+              <span class="loop-badge failed">Failed</span>
+            </div>
+
+            <div class="ai-error-body">
+              <div class="ai-failed-task">
+                <span class="ai-task-name">Calculate tiered EU VAT with 2-decimal rounding</span>
+                <code class="code-pill path">app/services/tax.py</code>
+              </div>
+
+              <div class="ai-traceback-box">
+                <div class="ai-traceback-head">
+                  <span class="rose-text">⚠ pytest tests/test_tax.py</span>
+                  <div class="ask-ai-pill" id="ai-ask-btn">
+                    <span>✨</span>
+                    <span id="ai-ask-label">Ask AI</span>
+                  </div>
+                </div>
+                <pre class="ai-traceback-code mono" id="ai-traceback-code"></pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center Bridge -->
+          <div class="signal-bridge signal-amber" id="ai-bridge" aria-hidden="true">
+            <div class="signal-track"><div class="signal-beam"></div></div>
+            <div class="signal-node">
+              <span class="signal-node-dot"></span>
+              <span class="signal-node-label mono" id="ai-bridge-label">On-Demand AI</span>
+            </div>
+          </div>
+
+          <!-- Right: Structured AI Diagnosis -->
+          <div class="demo-window ai-result-pane" id="ai-result-pane">
+            <div class="loop-scanline ai-scanline"></div>
+            <div class="board-topbar">
+              <div class="board-brand">
+                <span>🔍</span>
+                <span class="board-title">AI DIAGNOSIS</span>
+              </div>
+              <div class="watcher-chip" id="ai-status-chip">
+                <span class="watcher-chip-dot"></span>
+                <span id="ai-status-text">Standby</span>
+              </div>
+            </div>
+
+            <div class="ai-diag-body">
+              <div class="ai-diag-placeholder" id="ai-diag-placeholder">
+                <span class="mono">Waiting for failure trace...</span>
+              </div>
+
+              <div class="ai-diag-content" id="ai-diag-content">
+                <div class="ai-diag-section">
+                  <span class="ai-diag-label">ROOT CAUSE</span>
+                  <p class="ai-diag-text">
+                    <code class="code-pill sym">calculate_vat()</code> returns an unquantized <code class="code-pill sym">Decimal</code> (<code class="code-pill cmd">19.995</code>) without rounding to 2 decimal places.
+                  </p>
+                </div>
+
+                <div class="ai-diag-section">
+                  <span class="ai-diag-label">SUSPECTED FILE</span>
+                  <div class="ai-suspect-row">
+                    <code class="code-pill path">app/services/tax.py</code>
+                    <span class="mono muted-xs">line 42</span>
+                  </div>
+                </div>
+
+                <div class="ai-diag-section">
+                  <span class="ai-diag-label">SUGGESTED FIX</span>
+                  <div class="ai-diff-box mono">
+                    <div class="diff-del">- return subtotal * vat_rate</div>
+                    <div class="diff-add">+ return (subtotal * vat_rate).quantize(Decimal("0.01"), ROUND_HALF_UP)</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Compact Features & Global Shortcuts (Straightforward & Clean)
+         ================================================================== -->
+    <section class="section compact-features" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow">BUILT FOR FLOW</span>
+          <h2 class="section-title">Fast, local, and out of your way.</h2>
+        </div>
+
+        <div class="features-grid-3">
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-icon blue">
+                <svg class="icon-18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="3"/>
+                  <line x1="9" y1="3" x2="9" y2="21"/>
+                </svg>
+              </div>
+              <span class="feature-tag blue">Alt+M</span>
+            </div>
+            <h3>Miniboard Focus Funnel</h3>
+            <p>A floating always-on-top HUD showing at most 3 active tasks. Completed tasks celebrate and funnel the next one in.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-icon emerald">📋</div>
+              <span class="feature-tag emerald">Multi-Repo</span>
+            </div>
+            <h3>Overview &amp; Kanban</h3>
+            <p>Manage multiple local repositories side-by-side with live counts, status filters, and clean task cards.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-icon amber">⚡</div>
+              <span class="feature-tag amber">Local-First</span>
+            </div>
+            <h3>Native Binary &amp; SQLite</h3>
+            <p>Built with Go + Wails 2. Respects <code class="code-pill path">.gitignore</code>, stores data locally, and runs with your own Gemini key.</p>
+          </article>
+        </div>
+
+        <!-- Global Shortcuts Strip -->
+        <div class="shortcuts-bar">
+          <div class="shortcut-item">
+            <div class="keycaps"><kbd>Alt</kbd> + <kbd>M</kbd></div>
+            <span>Toggle Miniboard</span>
+          </div>
+          <div class="shortcut-item">
+            <div class="keycaps"><kbd>Alt</kbd> + <kbd>V</kbd></div>
+            <span>Verify Tasks</span>
+          </div>
+          <div class="shortcut-item">
+            <div class="keycaps"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd></div>
+            <span>Verify Active Project</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Multi-OS Download Hub
+         ================================================================== -->
+    <section class="section download-section" id="download">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow">DOWNLOAD</span>
+          <h2 class="section-title">Get Devboard for your OS</h2>
+          <p class="section-desc">Native desktop builds for Windows, macOS, and Linux.</p>
+        </div>
+
+        <div class="os-tabs" role="tablist" aria-label="Choose Operating System">
+          <button type="button" class="os-tab active" data-os="windows" role="tab" aria-selected="true">
+            <svg class="icon-18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
+            </svg>
+            <span>Windows</span>
+            <span class="detected-pill hidden" data-detected-for="windows">Detected</span>
+          </button>
+
+          <button type="button" class="os-tab" data-os="macos" role="tab" aria-selected="false">
+            <svg class="icon-18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1.01 2.97 1.07.08 2.16-.53 2.83-1.34z"/>
+            </svg>
+            <span>macOS</span>
+            <span class="detected-pill hidden" data-detected-for="macos">Detected</span>
+          </button>
+
+          <button type="button" class="os-tab" data-os="linux" role="tab" aria-selected="false">
+            <svg class="icon-18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139z"/>
+            </svg>
+            <span>Linux</span>
+            <span class="detected-pill hidden" data-detected-for="linux">Detected</span>
+          </button>
+        </div>
+
+        <div class="download-panel">
+          <!-- Windows -->
+          <div class="os-panel active" data-os-panel="windows">
+            <div class="os-panel-header">
+              <div>
+                <div class="os-title-row">
+                  <h3>Windows</h3>
+                  <span class="version-pill">v0.1.0</span>
+                </div>
+                <p class="os-req">Windows 10 / 11 (64-bit) • Built-in WebView2</p>
+              </div>
+              <span class="arch-tag mono">windows/amd64</span>
+            </div>
+
+            <div class="download-cards-grid">
+              <div class="dl-option primary-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge recommended">Recommended</span>
+                  <span class="dl-size mono" data-dl-size="windows-portable">16.7 MB</span>
+                </div>
+                <h4>Portable (.exe)</h4>
+                <p>Standalone binary. Run directly with no install.</p>
+                <a
+                  href="./downloads/DevBoard-windows-amd64.exe"
+                  download="DevBoard-windows-amd64.exe"
+                  class="btn btn-primary full-width dl-trigger"
+                  data-dl-key="windows-portable"
+                >
+                  <span>Download DevBoard.exe</span>
+                  <span>↓</span>
+                </a>
+              </div>
+
+              <div class="dl-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge">Installer</span>
+                  <span class="dl-size mono" data-dl-size="windows-installer">8.6 MB</span>
+                </div>
+                <h4>Windows Setup</h4>
+                <p>Adds Start Menu shortcut and desktop entry.</p>
+                <a
+                  href="./downloads/DevBoard-windows-amd64-installer.exe"
+                  download="DevBoard-windows-amd64-installer.exe"
+                  class="btn btn-slate full-width dl-trigger"
+                  data-dl-key="windows-installer"
+                >
+                  <span>Download Setup.exe</span>
+                  <span>↓</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- macOS -->
+          <div class="os-panel" data-os-panel="macos">
+            <div class="os-panel-header">
+              <div>
+                <div class="os-title-row">
+                  <h3>macOS</h3>
+                  <span class="version-pill">v0.1.0</span>
+                </div>
+                <p class="os-req">macOS 12+ • Native WKWebView</p>
+              </div>
+              <span class="arch-tag mono">darwin/universal</span>
+            </div>
+
+            <div class="download-cards-grid">
+              <div class="dl-option primary-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge recommended">Apple Silicon</span>
+                  <span class="dl-size mono" data-dl-size="macos-arm64">~16 MB</span>
+                </div>
+                <h4>macOS ARM64 (.dmg)</h4>
+                <p>Native build for M1–M4 Macs.</p>
+                <a
+                  href="https://github.com/TobiasAboh/DevBoard/releases/latest/download/DevBoard-macos-arm64.dmg"
+                  download="DevBoard-macos-arm64.dmg"
+                  class="btn btn-primary full-width dl-trigger"
+                  data-dl-key="macos-arm64"
+                >
+                  <span>Download for Apple Silicon</span>
+                  <span>↓</span>
+                </a>
+              </div>
+
+              <div class="dl-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge">Intel x64</span>
+                  <span class="dl-size mono" data-dl-size="macos-intel">~16 MB</span>
+                </div>
+                <h4>macOS Intel (.dmg)</h4>
+                <p>Native build for Intel Macs.</p>
+                <a
+                  href="https://github.com/TobiasAboh/DevBoard/releases/latest/download/DevBoard-macos-amd64.dmg"
+                  download="DevBoard-macos-amd64.dmg"
+                  class="btn btn-slate full-width dl-trigger"
+                  data-dl-key="macos-intel"
+                >
+                  <span>Download for Intel Mac</span>
+                  <span>↓</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Linux -->
+          <div class="os-panel" data-os-panel="linux">
+            <div class="os-panel-header">
+              <div>
+                <div class="os-title-row">
+                  <h3>Linux</h3>
+                  <span class="version-pill">v0.1.0</span>
+                </div>
+                <p class="os-req">Ubuntu, Debian, Fedora, Arch • WebKit2GTK</p>
+              </div>
+              <span class="arch-tag mono">linux/amd64</span>
+            </div>
+
+            <div class="download-cards-grid">
+              <div class="dl-option primary-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge recommended">Universal</span>
+                  <span class="dl-size mono" data-dl-size="linux-tarball">~17 MB</span>
+                </div>
+                <h4>Linux Binary (.tar.gz)</h4>
+                <p>Portable archive for any Linux distro.</p>
+                <a
+                  href="https://github.com/TobiasAboh/DevBoard/releases/latest/download/DevBoard-linux-amd64.tar.gz"
+                  download="DevBoard-linux-amd64.tar.gz"
+                  class="btn btn-primary full-width dl-trigger"
+                  data-dl-key="linux-tarball"
+                >
+                  <span>Download .tar.gz</span>
+                  <span>↓</span>
+                </a>
+              </div>
+
+              <div class="dl-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge">Debian / Ubuntu</span>
+                  <span class="dl-size mono" data-dl-size="linux-deb">~17 MB</span>
+                </div>
+                <h4>Debian Package (.deb)</h4>
+                <p>Install via <code class="code-pill cmd">sudo apt install ./DevBoard-linux-amd64.deb</code></p>
+                <a
+                  href="https://github.com/TobiasAboh/DevBoard/releases/latest/download/DevBoard-linux-amd64.deb"
+                  download="DevBoard-linux-amd64.deb"
+                  class="btn btn-slate full-width dl-trigger"
+                  data-dl-key="linux-deb"
+                >
+                  <span>Download .deb</span>
+                  <span>↓</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Build From Source -->
+          <div class="source-build-box">
+            <div class="source-build-head">
+              <div class="source-build-title">
+                <span class="status-dot emerald small"></span>
+                <span>Build from source</span>
+                <span class="mono muted-xs">Go 1.24+ • Node 20+ • Wails CLI</span>
+              </div>
+              <button type="button" class="copy-cmd-btn" id="copy-source-cmd">
+                <span id="copy-cmd-label">Copy</span>
+              </button>
+            </div>
+            <pre class="source-code"><code id="source-build-command">git clone https://github.com/TobiasAboh/DevBoard.git &amp;&amp; cd DevBoard &amp;&amp; wails build</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">DEVBOARD</span>
+      </div>
+
+      <div class="footer-links">
+        <a href="#demo-taskman">Taskman</a>
+        <a href="#demo-verify">Auto-Verify</a>
+        <a href="#demo-diagnose">AI Diagnosis</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/TobiasAboh/DevBoard" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>Built with Go, Wails 2 &amp; React by Tobias Aboh.</span>
+      <span class="mono">Local-first • Open Source</span>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="site-toast" role="status" aria-live="polite"></div>
+
+  <script src="./script.js?v=3"></script>
+</body>
+</html>

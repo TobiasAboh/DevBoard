@@ -66,6 +66,7 @@ func ExecuteCommand(ctx context.Context, workDir string, cmdStr string, opts Run
 		return nil, fmt.Errorf("failed to parse command: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, parsed[0], parsed[1:]...)
+	SetSysProcAttr(cmd)
 
 	cmd.Dir = workDir
 
@@ -105,10 +106,18 @@ func ExecuteCommand(ctx context.Context, workDir string, cmdStr string, opts Run
 		errStr = err.Error()
 	}
 
+	success := err == nil && exitCode == 0
+	// In pytest, exit code 5 means no tests were collected (not a test failure)
+	if strings.Contains(cmdStr, "pytest") && exitCode == 5 &&
+		(strings.Contains(stdout.String(), "collected 0 items") || strings.Contains(stdout.String(), "no tests ran")) {
+		success = true
+		errStr = ""
+	}
+
 	return &ExecutionResult{
 		Command:  cmdStr,
 		ExitCode: exitCode,
-		Success:  err == nil && exitCode == 0,
+		Success:  success,
 		Stdout:   stdout.String(),
 		Stderr:   stderr.String(),
 		Duration: duration,

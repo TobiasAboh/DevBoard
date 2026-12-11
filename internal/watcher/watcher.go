@@ -2,11 +2,14 @@ package watcher
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"toodle/internal/indexer"
@@ -19,11 +22,24 @@ import (
 type Watcher struct {
 	fsWatcher       *fsnotify.Watcher
 	projectRoot     string
+	projectID       string
 	options         WatcherOptions
 	index           *indexer.ProjectIndex
 	db              *storage.DB
 	OnChange        func(events []FileChangeEvent)
 	OnTasksAffected func(tasks []*storage.Task, changedFiles []string)
+}
+
+func normalizePath(p string) string {
+	p = filepath.Clean(p)
+	if len(p) >= 2 && p[1] == ':' {
+		p = strings.ToUpper(p[:1]) + p[1:]
+	}
+	return p
+}
+
+func (w *Watcher) SetProjectID(id string) {
+	w.projectID = id
 }
 
 func NewWatcher(projectRoot string, db *storage.DB, index *indexer.ProjectIndex, opts WatcherOptions) (*Watcher, error) {
@@ -62,22 +78,24 @@ func (w *Watcher) Start(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			relativePath, err := filepath.Rel(w.projectRoot, event.Name)
+			cleanRoot := normalizePath(w.projectRoot)
+			cleanEvent := normalizePath(event.Name)
+			relativePath, err := filepath.Rel(cleanRoot, cleanEvent)
 			if err != nil {
 				log.Println("path err:", err)
 				continue
 			}
 			relativePath = filepath.ToSlash(relativePath)
-			if w.shouldSkipDir(relativePath) {
+			if w.shouldSkipPath(relativePath) {
 				continue
 			}
-			if info, err := os.Stat(event.Name); err == nil && info.IsDir() {
-				w.AddRecursive(event.Name)
+			if info, err := os.Stat(cleanEvent); err == nil && info.IsDir() {
+				_ = w.AddRecursive(cleanEvent)
 			}
 			pending[relativePath] = FileChangeEvent{
 				Path:      relativePath,
-				FullPath:  event.Name,
-				Type:      w.classifyOp(event.Op),
+				FullPath:  cleanEvent,
+				Type:      w.classifyOp(event.Op, cleanEvent),
 				Timestamp: time.Now(),
 			}
 
@@ -106,6 +124,23 @@ func (w *Watcher) Start(ctx context.Context) error {
 	}
 }
 
+var sourceExtensions = map[string]bool{
+	".go": true, ".py": true, ".ts": true, ".tsx": true,
+	".js": true, ".jsx": true, ".mjs": true, ".cjs": true,
+	".rs": true, ".java": true, ".kt": true, ".kts": true,
+	".c": true, ".cpp": true, ".cc": true, ".h": true, ".hpp": true,
+	".cs": true, ".rb": true, ".php": true, ".dart": true,
+	".swift": true, ".html": true, ".css": true, ".scss": true,
+	".sql": true, ".sh": true, ".bash": true,
+	".json": true, ".yaml": true, ".yml": true, ".toml": true,
+	".xml": true, ".md": true, ".env": true,
+}
+
+func IsSourceOrConfigFile(p string) bool {
+	ext := strings.ToLower(filepath.Ext(p))
+	return sourceExtensions[ext]
+}
+
 func (w *Watcher) FindAffectedTasks(changedFiles []string) ([]*storage.Task, error) {
 	checked := make(map[string]bool)
 	var result []*storage.Task
@@ -113,17 +148,42 @@ func (w *Watcher) FindAffectedTasks(changedFiles []string) ([]*storage.Task, err
 		return nil, nil
 	}
 
-	project, err := w.db.GetProjectByPath(w.projectRoot)
+	var proj *project.Project
+	var err error
+	if w.projectID != "" {
+		proj, _, err = w.db.GetProject(w.projectID)
+	}
+	if proj == nil {
+		proj, err = w.db.GetProjectByPath(w.projectRoot)
+		if err != nil || proj == nil {
+			proj, err = w.db.GetProjectByPath(normalizePath(w.projectRoot))
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
-	if project == nil {
+	if proj == nil {
 		return nil, nil
 	}
-	tasks, err := w.db.ListTasks(project.ID)
+
+	tasks, err := w.db.ListTasks(proj.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tasks: %w", err)
 	}
+
+	var normChanged []string
+	for _, f := range changedFiles {
+		clean := filepath.ToSlash(filepath.Clean(f))
+		if IsSourceOrConfigFile(clean) {
+			normChanged = append(normChanged, clean)
+		}
+	}
+
+	if len(normChanged) == 0 {
+		return nil, nil
+	}
+
+	var fallbackTasks []*storage.Task
 
 	for _, task := range tasks {
 		if task.Status == storage.TaskStatusInProgress || task.Status == storage.TaskStatusTodo || task.Status == storage.TaskStatusVerifying {
@@ -131,15 +191,36 @@ func (w *Watcher) FindAffectedTasks(changedFiles []string) ([]*storage.Task, err
 			if err != nil {
 				return nil, fmt.Errorf("failed to get task context: %w", err)
 			}
-			for _, tc := range taskContext {
-				for _, file := range changedFiles {
-					_, ok := checked[task.ID]
-					if tc.FilePath == file && !ok {
-						result = append(result, task)
-						checked[task.ID] = true
+
+			if len(taskContext) > 0 {
+				for _, tc := range taskContext {
+					cleanTcPath := filepath.ToSlash(filepath.Clean(tc.FilePath))
+					for _, file := range normChanged {
+						if cleanTcPath == file && !checked[task.ID] {
+							result = append(result, task)
+							checked[task.ID] = true
+						}
 					}
 				}
+			} else {
+				fallbackTasks = append(fallbackTasks, task)
 			}
+		}
+	}
+
+	// If no tasks were specifically matched by context files, but there are active tasks
+	// without specific file restrictions, treat them as affected by project code changes.
+	if len(result) == 0 && len(fallbackTasks) > 0 {
+		var inProgressOnly []*storage.Task
+		for _, ft := range fallbackTasks {
+			if ft.Status == storage.TaskStatusInProgress || ft.Status == storage.TaskStatusVerifying {
+				inProgressOnly = append(inProgressOnly, ft)
+			}
+		}
+		if len(inProgressOnly) > 0 {
+			result = inProgressOnly
+		} else {
+			result = fallbackTasks
 		}
 	}
 
@@ -152,14 +233,47 @@ func (w *Watcher) HandleBatch(batch []FileChangeEvent) {
 	for _, event := range batch {
 		changedPaths = append(changedPaths, event.Path)
 
-		// 1. Update ProjectIndex incrementally
-		if w.index != nil {
-			if event.Type == ChangeDelete {
-				w.index.RemoveFile(event.Path)
-			} else {
-				content, err := os.ReadFile(event.FullPath)
-				if err == nil {
-					_ = w.index.UpdateFile(event.Path, content, time.Now().Format(time.RFC3339))
+		// 1. Update ProjectIndex incrementally (both in-memory AST and persistent storage)
+		if event.Type == ChangeDelete {
+			if w.index != nil {
+				_ = w.index.RemoveFile(event.Path)
+			}
+			if w.db != nil && w.projectID != "" {
+				_ = w.db.DeleteFile(w.projectID, event.Path)
+				_ = w.db.DeleteSymbolsByFile(w.projectID, event.Path)
+			}
+		} else {
+			content, err := os.ReadFile(event.FullPath)
+			if err == nil {
+				hashBytes := sha256.Sum256(content)
+				hash := hex.EncodeToString(hashBytes[:])
+
+				if w.index != nil {
+					_ = w.index.UpdateFile(event.Path, content, hash)
+				}
+
+				if w.db != nil && w.projectID != "" {
+					fi, statErr := os.Stat(event.FullPath)
+					if statErr == nil && !fi.IsDir() {
+						pf := project.ProjectFile{
+							Path:         event.Path,
+							Name:         filepath.Base(event.Path),
+							Extension:    filepath.Ext(event.Path),
+							Size:         fi.Size(),
+							ContentHash:  hash,
+							HashSkipped:  false,
+							LastModified: fi.ModTime(),
+						}
+						_ = w.db.SaveFiles(w.projectID, []project.ProjectFile{pf})
+					}
+
+					// Update persistent database symbols for this file
+					_ = w.db.DeleteSymbolsByFile(w.projectID, event.Path)
+					if w.index != nil {
+						if fileIdx, ok := w.index.GetFileIndex(event.Path); ok && len(fileIdx.Symbols) > 0 {
+							_ = w.db.SaveSymbols(w.projectID, fileIdx.Symbols)
+						}
+					}
 				}
 			}
 		}
@@ -173,6 +287,8 @@ func (w *Watcher) HandleBatch(batch []FileChangeEvent) {
 		}
 	}
 
+	log.Printf("[Watcher] Batch of %d file(s) changed & indexed: %v -> %d task(s) affected", len(changedPaths), changedPaths, len(affected))
+
 	// 3. Fire callbacks
 	if w.OnChange != nil {
 		w.OnChange(batch)
@@ -182,15 +298,78 @@ func (w *Watcher) HandleBatch(batch []FileChangeEvent) {
 	}
 }
 
+func (w *Watcher) shouldSkipPath(relPath string) bool {
+	relPath = filepath.ToSlash(filepath.Clean(relPath))
+	if relPath == "." || relPath == "" {
+		return true
+	}
+
+	base := filepath.Base(relPath)
+	// Skip SQLite DB and temporary database lock files
+	if strings.HasPrefix(base, "toodle.db") || strings.HasSuffix(base, ".db") ||
+		strings.HasSuffix(base, ".db-wal") || strings.HasSuffix(base, ".db-shm") ||
+		strings.HasSuffix(base, ".db-journal") || strings.HasPrefix(base, "etilqs_") {
+		return true
+	}
+
+	// Skip hidden files, system files, or editor temporary/swap/binary files
+	if strings.HasPrefix(base, ".") && base != "." {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(base))
+	switch ext {
+	case ".tmp", ".swp", ".lock", ".log", ".pyc", ".pyo", ".class",
+		".exe", ".syso", ".o", ".a", ".dll", ".so", ".dylib", ".out":
+		return true
+	}
+	if strings.HasSuffix(base, "~") || strings.HasPrefix(base, "#") {
+		return true
+	}
+
+	// Check path segments against exclusions
+	segments := strings.Split(relPath, "/")
+	for _, seg := range segments {
+		// Skip ANY hidden directory (starts with '.')
+		if strings.HasPrefix(seg, ".") && seg != "." && seg != ".." {
+			return true
+		}
+		switch strings.ToLower(seg) {
+		case "node_modules", "__pycache__", "venv", ".venv", "target", "dist", "build", "out",
+			"bin", "coverage", ".nyc_output", ".pytest_cache", ".tox", ".cache":
+			return true
+		}
+		for _, def := range project.DefaultExcludedDirs {
+			if strings.EqualFold(seg, def) {
+				return true
+			}
+		}
+		for _, excl := range w.options.Exclusions {
+			if strings.EqualFold(seg, excl) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 func (w *Watcher) shouldSkipDir(name string) bool {
+	if strings.HasPrefix(name, ".") && name != "." && name != ".." {
+		return true
+	}
+	switch strings.ToLower(name) {
+	case "node_modules", "__pycache__", "venv", ".venv", "target", "dist", "build", "out",
+		"bin", "coverage", ".nyc_output", ".pytest_cache", ".tox", ".cache":
+		return true
+	}
 	for _, def := range project.DefaultExcludedDirs {
-		if name == def {
+		if strings.EqualFold(name, def) {
 			return true
 		}
 	}
 
 	for _, excl := range w.options.Exclusions {
-		if name == excl {
+		if strings.EqualFold(name, excl) {
 			return true
 		}
 	}
@@ -198,11 +377,19 @@ func (w *Watcher) shouldSkipDir(name string) bool {
 	return false
 }
 
-func (w *Watcher) classifyOp(op fsnotify.Op) ChangeType {
+func (w *Watcher) classifyOp(op fsnotify.Op, fullPath string) ChangeType {
+	if op.Has(fsnotify.Remove) {
+		if _, err := os.Stat(fullPath); os.IsNotExist(err) {
+			return ChangeDelete
+		}
+	}
 	if op.Has(fsnotify.Create) {
 		return ChangeCreate
 	}
-	if op.Has(fsnotify.Remove) || op.Has(fsnotify.Rename) {
+	if op.Has(fsnotify.Rename) {
+		if _, err := os.Stat(fullPath); err == nil {
+			return ChangeModify
+		}
 		return ChangeDelete
 	}
 	return ChangeModify

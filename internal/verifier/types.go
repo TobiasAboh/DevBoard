@@ -18,4 +18,5 @@ type TaskVerificationResult struct {
 type VerifierOptions struct {
 	AutoTransition         bool `json:"autoTransition"`
 	RequireRulesToComplete bool `json:"requireRulesToComplete"`
+	AutoExplainFailure     bool `json:"autoExplainFailure"`
 }

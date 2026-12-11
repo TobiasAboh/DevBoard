@@ -55,3 +55,23 @@ type FailureExplanationResponse struct {
 	SuspectedFiles []string `json:"suspectedFiles"`
 	NextSteps      []string `json:"nextSteps"`
 }
+
+// Scaffolding for Milestone 16: Autonomous Daily Task Generation
+type DailyTaskPromptRequest struct {
+	Goal              string   `json:"goal"`
+	DetectedLanguages []string `json:"detectedLanguages"`
+	ProjectSummary    string   `json:"projectSummary"`
+	ExistingTasks     []string `json:"existingTasks,omitempty"`
+}
+
+type GeneratedTask struct {
+	Title               string   `json:"title"`
+	Description         string   `json:"description"`
+	TargetFiles         []string `json:"targetFiles,omitempty"`
+	VerificationCommand string   `json:"verificationCommand,omitempty"`
+}
+
+type DailyTaskPromptResponse struct {
+	Summary string          `json:"summary"`
+	Tasks   []GeneratedTask `json:"tasks"`
+}

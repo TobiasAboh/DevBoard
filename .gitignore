@@ -1,3 +1,21 @@
+# Build artifacts & compiled binaries
 build/bin
+build/windows/installer/tmp
+website/downloads
+toodle.exe
+DevBoard*.exe
+
+# Dependencies & frontend build output
 node_modules
 frontend/dist
+
+# Local databases & secrets
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+
+# OS files
+.DS_Store
+Thumbs.db
