@@ -107,11 +107,11 @@
 
         <div class="hero-cta-group">
           <a
-            href="./downloads/DevBoard-windows-amd64.exe"
-            download="DevBoard-windows-amd64.exe"
+            href="./downloads/DevBoard-windows-amd64-installer.exe"
+            download="DevBoard-windows-amd64-installer.exe"
             class="btn btn-primary btn-lg dl-trigger"
             id="hero-primary-download"
-            data-dl-key="windows-portable"
+            data-dl-key="windows-installer"
           >
             <span id="hero-os-icon" class="os-icon-slot" aria-hidden="true"></span>
             <span id="hero-download-label">Download for Windows</span>
@@ -673,6 +673,24 @@
               <div class="dl-option primary-option">
                 <div class="dl-option-meta">
                   <span class="dl-badge recommended">Recommended</span>
+                  <span class="dl-size mono" data-dl-size="windows-installer">8.6 MB</span>
+                </div>
+                <h4>Windows Setup</h4>
+                <p>Guided installer with Start Menu shortcut and clean uninstaller.</p>
+                <a
+                  href="./downloads/DevBoard-windows-amd64-installer.exe"
+                  download="DevBoard-windows-amd64-installer.exe"
+                  class="btn btn-primary full-width dl-trigger"
+                  data-dl-key="windows-installer"
+                >
+                  <span>Download Setup.exe</span>
+                  <span>↓</span>
+                </a>
+              </div>
+
+              <div class="dl-option">
+                <div class="dl-option-meta">
+                  <span class="dl-badge">Portable</span>
                   <span class="dl-size mono" data-dl-size="windows-portable">16.7 MB</span>
                 </div>
                 <h4>Portable (.exe)</h4>
@@ -680,28 +698,10 @@
                 <a
                   href="./downloads/DevBoard-windows-amd64.exe"
                   download="DevBoard-windows-amd64.exe"
-                  class="btn btn-primary full-width dl-trigger"
+                  class="btn btn-slate full-width dl-trigger"
                   data-dl-key="windows-portable"
                 >
                   <span>Download DevBoard.exe</span>
-                  <span>↓</span>
-                </a>
-              </div>
-
-              <div class="dl-option">
-                <div class="dl-option-meta">
-                  <span class="dl-badge">Installer</span>
-                  <span class="dl-size mono" data-dl-size="windows-installer">8.6 MB</span>
-                </div>
-                <h4>Windows Setup</h4>
-                <p>Adds Start Menu shortcut and desktop entry.</p>
-                <a
-                  href="./downloads/DevBoard-windows-amd64-installer.exe"
-                  download="DevBoard-windows-amd64-installer.exe"
-                  class="btn btn-slate full-width dl-trigger"
-                  data-dl-key="windows-installer"
-                >
-                  <span>Download Setup.exe</span>
                   <span>↓</span>
                 </a>
               </div>
@@ -856,6 +856,6 @@
   <!-- Toast Notification -->
   <div class="toast-container" id="site-toast" role="status" aria-live="polite"></div>
 
-  <script src="./script.js?v=3"></script>
+  <script src="./script.js?v=4"></script>
 </body>
 </html>
