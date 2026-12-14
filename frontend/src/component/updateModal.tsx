@@ -55,13 +55,14 @@ export default function UpdateModal({
 
   const stage = progress?.stage || "";
   const percent = Math.min(100, Math.max(0, Math.round(progress?.percent || 0)));
-  const isBusy =
-    isUpdating ||
-    stage === "downloading" ||
-    stage === "installing" ||
-    stage === "restarting";
   const effectiveError = errorMessage || (stage === "error" ? progress?.error : "");
-  const isReady = stage === "ready";
+  const isBusy =
+    !effectiveError &&
+    (isUpdating ||
+      stage === "downloading" ||
+      stage === "installing" ||
+      stage === "restarting");
+  const isReady = !effectiveError && stage === "ready";
 
   const handleOpenReleasePage = () => {
     if (updateInfo.releaseUrl) {

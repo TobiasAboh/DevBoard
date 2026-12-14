@@ -9,7 +9,52 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unsafe"
 )
+
+var (
+	modShell32       = syscall.NewLazyDLL("shell32.dll")
+	procShellExecute = modShell32.NewProc("ShellExecuteW")
+)
+
+const (
+	swShowNormal = 1
+	errCancelled = syscall.Errno(1223) // ERROR_CANCELLED
+)
+
+func launchElevated(exePath string) error {
+	verbPtr, err := syscall.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
+	}
+	filePtr, err := syscall.UTF16PtrFromString(exePath)
+	if err != nil {
+		return err
+	}
+	dirPtr, err := syscall.UTF16PtrFromString(filepath.Dir(exePath))
+	if err != nil {
+		return err
+	}
+
+	ret, _, callErr := procShellExecute.Call(
+		0,
+		uintptr(unsafe.Pointer(verbPtr)),
+		uintptr(unsafe.Pointer(filePtr)),
+		0,
+		uintptr(unsafe.Pointer(dirPtr)),
+		swShowNormal,
+	)
+	if ret <= 32 {
+		if ret == 5 || callErr == errCancelled {
+			return fmt.Errorf("administrator permission was canceled")
+		}
+		if callErr != nil && callErr != syscall.Errno(0) {
+			return fmt.Errorf("failed to launch installer (code %d): %w", ret, callErr)
+		}
+		return fmt.Errorf("failed to launch installer (ShellExecute code %d)", ret)
+	}
+	return nil
+}
 
 func detectInstalledWindowsBuild() bool {
 	exePath, err := os.Executable()
@@ -31,14 +76,10 @@ func escapePowerShellSingleQuoted(s string) string {
 func applyUpdate(downloadedPath, assetName string) (bool, error) {
 	lowerName := strings.ToLower(assetName)
 
-	// Case 1: NSIS Installer — launch the installer and quit the current instance
+	// Case 1: NSIS Installer — launch via ShellExecuteW ("runas") to trigger UAC cleanly
 	if strings.Contains(lowerName, "installer") {
-		cmd := exec.Command(downloadedPath)
-		cmd.SysProcAttr = &syscall.SysProcAttr{
-			CreationFlags: 0x00000008, // DETACHED_PROCESS
-		}
-		if err := cmd.Start(); err != nil {
-			return false, fmt.Errorf("failed to launch installer: %w", err)
+		if err := launchElevated(downloadedPath); err != nil {
+			return false, err
 		}
 		return true, nil
 	}

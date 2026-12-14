@@ -107,12 +107,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	// Initialize updater and run non-blocking startup check if enabled
-	a.updater = updater.NewUpdater()
-	a.updater.OnProgress = func(p updater.UpdateProgress) {
-		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "update:progress", p)
-		}
-	}
+	a.ensureUpdater()
 	go func() {
 		time.Sleep(2500 * time.Millisecond)
 		if a.db != nil {
@@ -723,12 +718,22 @@ func (a *App) GetPendingUpdate() *updater.UpdateInfo {
 	return nil
 }
 
-// CheckForUpdates queries GitHub Releases for a newer version and notifies the UI if found.
-func (a *App) CheckForUpdates() (*updater.UpdateInfo, error) {
+func (a *App) ensureUpdater() {
 	if a.updater == nil {
 		a.updater = updater.NewUpdater()
 	}
+	a.updater.OnProgress = func(p updater.UpdateProgress) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "update:progress", p)
+		}
+	}
+}
 
+// CheckForUpdates queries GitHub Releases for a newer version and notifies the UI if found.
+func (a *App) CheckForUpdates() (*updater.UpdateInfo, error) {
+	a.ensureUpdater()
+
+	a.ensureUpdater()
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()
@@ -784,6 +789,7 @@ func (a *App) InstallUpdate() error {
 		info = checked
 	}
 
+	a.ensureUpdater()
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()

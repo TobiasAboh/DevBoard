@@ -102,7 +102,7 @@ function App() {
   const [autoOpenOnVerify, setAutoOpenOnVerify] = useState(false);
 
   // Auto-update state
-  const [appVersion, setAppVersion] = useState("0.1.2");
+  const [appVersion, setAppVersion] = useState("0.1.3");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -508,6 +508,14 @@ function App() {
       console.error("Update failed:", err);
       const msg = typeof err === "string" ? err : err?.message || "Failed to install update";
       setUpdateError(msg);
+      setUpdateProgress({
+        stage: "error",
+        percent: 0,
+        downloaded: 0,
+        total: 0,
+        message: "Update failed",
+        error: msg,
+      });
       setIsUpdating(false);
     }
   }, [updateInfo]);
