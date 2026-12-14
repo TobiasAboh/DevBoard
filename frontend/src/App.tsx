@@ -102,7 +102,7 @@ function App() {
   const [autoOpenOnVerify, setAutoOpenOnVerify] = useState(false);
 
   // Auto-update state
-  const [appVersion, setAppVersion] = useState("0.1.1");
+  const [appVersion, setAppVersion] = useState("0.1.2");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -358,19 +358,33 @@ function App() {
   const handleOpenProject = async (name: string, rootPath: string) => {
     try {
       const proj = await OpenProject(name, rootPath);
+      if (!proj) {
+        throw new Error("Project failed to load");
+      }
       setActiveProject(proj);
       await refreshProjects();
       await refreshTasks();
       await refreshAllTasks();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to open project:", err);
-      alert(`Could not open project: ${err}`);
+      const msg = typeof err === "string" ? err : err?.message || String(err);
+      setToast({
+        title: "Could not open project",
+        message: msg,
+        status: "failed",
+      });
+      setTimeout(() => setToast(null), 5000);
+      throw err;
     }
   };
 
   const handleSelectProject = async (proj: Project) => {
     if (activeProject?.ID === proj.ID) return;
-    await handleOpenProject(proj.Name, proj.RootPath);
+    try {
+      await handleOpenProject(proj.Name, proj.RootPath);
+    } catch {
+      // Error already surfaced via toast
+    }
   };
 
   // Create a new task

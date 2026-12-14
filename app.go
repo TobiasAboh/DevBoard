@@ -37,6 +37,7 @@ type WindowGeometry struct {
 type App struct {
 	ctx            context.Context
 	db             *storage.DB
+	dbInitErr      error
 	tasks          *tasks.TaskManager
 	index          *indexer.ProjectIndex
 	runner         *runner.Runner
@@ -60,34 +61,48 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	db, err := storage.Open("toodle.db")
+
+	dbPath := storage.DefaultDatabasePath()
+	db, err := storage.Open(dbPath)
 	if err != nil {
-		fmt.Printf("failed to initialize database: %v\n", err)
-		return
-	}
-	a.db = db
-	a.tasks = tasks.NewTaskManager(db)
-	a.index = indexer.NewProjectIndex()
-	a.runner = runner.NewRunner(db, runner.RunnerOptions{})
-
-	// Initialize planner using saved API Key and model, or fall back to mock
-	apiKey, _ := db.GetSetting("llm_api_key")
-	model, _ := db.GetSetting("llm_model")
-	if strings.TrimSpace(apiKey) != "" {
-		a.planner = llm.NewPlanner(llm.NewGeminiClient(apiKey, model), db)
+		log.Printf("[App] Failed to open database at %s: %v — falling back to temp directory", dbPath, err)
+		fallbackPath := filepath.Join(os.TempDir(), "devboard", "toodle.db")
+		db, err = storage.Open(fallbackPath)
+		if err != nil {
+			a.dbInitErr = fmt.Errorf("failed to initialize database: %w", err)
+			log.Printf("[App] %v", a.dbInitErr)
+		} else {
+			log.Printf("[App] Opened fallback database at %s", fallbackPath)
+		}
 	} else {
-		a.planner = llm.NewPlanner(llm.NewMockClient(), db)
+		log.Printf("[App] Opened database at %s", dbPath)
 	}
 
-	// Auto-restore last active project if available
-	lastProjID, err := db.GetSetting("last_active_project_id")
-	if err == nil && lastProjID != "" {
-		proj, _, err := db.GetProject(lastProjID)
-		if err == nil && proj != nil {
-			go func() {
-				time.Sleep(300 * time.Millisecond)
-				_, _ = a.OpenProject(proj.Name, proj.RootPath)
-			}()
+	a.index = indexer.NewProjectIndex()
+	if db != nil {
+		a.db = db
+		a.tasks = tasks.NewTaskManager(db)
+		a.runner = runner.NewRunner(db, runner.RunnerOptions{})
+
+		// Initialize planner using saved API Key and model, or fall back to mock
+		apiKey, _ := db.GetSetting("llm_api_key")
+		model, _ := db.GetSetting("llm_model")
+		if strings.TrimSpace(apiKey) != "" {
+			a.planner = llm.NewPlanner(llm.NewGeminiClient(apiKey, model), db)
+		} else {
+			a.planner = llm.NewPlanner(llm.NewMockClient(), db)
+		}
+
+		// Auto-restore last active project if available
+		lastProjID, err := db.GetSetting("last_active_project_id")
+		if err == nil && lastProjID != "" {
+			proj, _, err := db.GetProject(lastProjID)
+			if err == nil && proj != nil {
+				go func() {
+					time.Sleep(300 * time.Millisecond)
+					_, _ = a.OpenProject(proj.Name, proj.RootPath)
+				}()
+			}
 		}
 	}
 
@@ -158,7 +173,24 @@ func (a *App) SelectFolder() (string, error) {
 }
 
 func (a *App) OpenProject(name string, rootPath string) (*project.Project, error) {
-	rootPath = filepath.Clean(rootPath)
+	if a.db == nil {
+		if a.dbInitErr != nil {
+			return nil, a.dbInitErr
+		}
+		return nil, fmt.Errorf("database not initialized")
+	}
+
+	rootPath = filepath.Clean(strings.TrimSpace(rootPath))
+	if rootPath == "" || rootPath == "." {
+		return nil, fmt.Errorf("project folder path is required")
+	}
+	stat, err := os.Stat(rootPath)
+	if err != nil {
+		return nil, fmt.Errorf("cannot access project folder: %w", err)
+	}
+	if !stat.IsDir() {
+		return nil, fmt.Errorf("selected path is not a folder: %s", rootPath)
+	}
 
 	// 1. Check if project already exists in SQLite, or create new
 	existing, err := a.db.GetProjectByPath(rootPath)
@@ -361,10 +393,16 @@ func (a *App) GetActiveProject() (*project.Project, error) {
 }
 
 func (a *App) ListProjects() ([]project.Project, error) {
+	if a.db == nil {
+		return []project.Project{}, nil
+	}
 	return a.db.ListProjects()
 }
 
 func (a *App) CreateTask(title, description, verificationCommand string) (*storage.Task, error) {
+	if a.db == nil || a.tasks == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
 	if a.activeProject == nil {
 		return nil, fmt.Errorf("no active project open")
 	}
@@ -428,7 +466,7 @@ func (a *App) CreateTask(title, description, verificationCommand string) (*stora
 }
 
 func (a *App) ListTasks() ([]*storage.Task, error) {
-	if a.activeProject == nil {
+	if a.activeProject == nil || a.tasks == nil {
 		return []*storage.Task{}, nil
 	}
 	return a.tasks.ListTasks(a.activeProject.ID, tasks.TaskFilter{})
@@ -453,6 +491,9 @@ func (a *App) ListAllTasks() ([]*storage.Task, error) {
 }
 
 func (a *App) GetTask(taskID string) (*tasks.TaskDetail, error) {
+	if a.tasks == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
 	return a.tasks.GetTask(taskID)
 }
 

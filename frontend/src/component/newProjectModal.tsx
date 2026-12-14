@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { SelectFolder } from "../../wailsjs/go/main/App.js";
-import { FolderOpenIcon, XIcon } from "./icons";
+import { FolderOpenIcon, LoaderIcon, XIcon } from "./icons";
 
 interface NewProjectModalProps {
   modalOpen: boolean;
   onClose: () => void;
-  onOpenProject: (name: string, path: string) => void;
+  onOpenProject: (name: string, path: string) => Promise<void> | void;
 }
 
 export default function NewProjectModal({ modalOpen, onClose, onOpenProject }: NewProjectModalProps) {
   const [projectName, setProjectName] = useState<string>("");
   const [projectPath, setProjectPath] = useState<string>("");
   const [error, setError] = useState<string>("");
+  const [isOpening, setIsOpening] = useState<boolean>(false);
 
   const handlePickFolder = async () => {
     setError("");
@@ -32,22 +33,34 @@ export default function NewProjectModal({ modalOpen, onClose, onOpenProject }: N
     }
   };
 
-  const handleOpen = () => {
+  const handleOpen = async () => {
+    if (isOpening) return;
     if (!projectPath.trim()) {
       setError("Please select a project folder location");
       return;
     }
     const name = projectName.trim() || "Untitled Project";
-    onOpenProject(name, projectPath);
-    onClose();
-    setProjectName("");
-    setProjectPath("");
     setError("");
+    setIsOpening(true);
+    try {
+      await onOpenProject(name, projectPath.trim());
+      setProjectName("");
+      setProjectPath("");
+      setError("");
+      onClose();
+    } catch (err: any) {
+      const msg = typeof err === "string" ? err : err?.message || String(err);
+      setError(msg || "Could not open project");
+    } finally {
+      setIsOpening(false);
+    }
   };
 
   return (
     <div
-      onClick={onClose}
+      onClick={() => {
+        if (!isOpening) onClose();
+      }}
       className={`fixed inset-0 z-50 flex justify-center items-center bg-black/50 backdrop-blur-sm transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         modalOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
       }`}
@@ -116,17 +129,26 @@ export default function NewProjectModal({ modalOpen, onClose, onOpenProject }: N
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
+            disabled={isOpening}
             onClick={onClose}
-            className="px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-700 rounded-xl transition-colors"
+            className="px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-700 rounded-xl transition-colors disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
+            disabled={isOpening}
             onClick={handleOpen}
-            className="px-5 py-2 text-sm font-bold bg-white text-black hover:bg-slate-200 rounded-xl transition-colors shadow-sm"
+            className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-bold bg-white text-black hover:bg-slate-200 rounded-xl transition-colors shadow-sm disabled:opacity-60"
           >
-            Open Project
+            {isOpening ? (
+              <>
+                <LoaderIcon className="w-4 h-4 animate-spin" />
+                <span>Opening...</span>
+              </>
+            ) : (
+              <span>Open Project</span>
+            )}
           </button>
         </div>
       </div>
