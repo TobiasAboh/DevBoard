@@ -84,13 +84,14 @@ func (a *App) startup(ctx context.Context) {
 		a.tasks = tasks.NewTaskManager(db)
 		a.runner = runner.NewRunner(db, runner.RunnerOptions{})
 
-		// Initialize planner using saved API Key and model, or fall back to mock
+		// Initialize planner when a Gemini API Key is configured; leave nil otherwise so
+		// deterministic verification runs without AI and AI features prompt for a key.
 		apiKey, _ := db.GetSetting("llm_api_key")
 		model, _ := db.GetSetting("llm_model")
 		if strings.TrimSpace(apiKey) != "" {
 			a.planner = llm.NewPlanner(llm.NewGeminiClient(apiKey, model), db)
 		} else {
-			a.planner = llm.NewPlanner(llm.NewMockClient(), db)
+			a.planner = nil
 		}
 
 		// Auto-restore last active project if available
@@ -504,13 +505,19 @@ func (a *App) ExplainTaskFailure(taskID string) (*llm.FailureExplanationResponse
 	if a.verifier == nil {
 		return nil, fmt.Errorf("verifier not initialized: open a project first")
 	}
+	if a.planner == nil {
+		return nil, fmt.Errorf("Gemini API key is not configured. Open Settings and add your Gemini API key.")
+	}
 	return a.verifier.ExplainTaskFailure(a.ctx, taskID)
 }
 
 // GenerateTaskPlan uses AI to explore codebase context and suggest checklist items + verification rules.
 func (a *App) GenerateTaskPlan(taskID string) (*llm.PlanResponse, error) {
-	if a.planner == nil || a.activeProject == nil {
-		return nil, fmt.Errorf("active project and planner required")
+	if a.activeProject == nil {
+		return nil, fmt.Errorf("no active project open: open a project first")
+	}
+	if a.planner == nil {
+		return nil, fmt.Errorf("Gemini API key is not configured. Open Settings and add your Gemini API key.")
 	}
 	taskDetail, err := a.tasks.GetTask(taskID)
 	if err != nil {
@@ -526,7 +533,7 @@ func (a *App) GenerateDailyTasks(goal string) (*llm.DailyTaskPromptResponse, err
 		return nil, fmt.Errorf("no active project open: open a project first")
 	}
 	if a.planner == nil {
-		return nil, fmt.Errorf("planner not initialized")
+		return nil, fmt.Errorf("Gemini API key is not configured. Open Settings and add your Gemini API key.")
 	}
 	return a.planner.GenerateDailyTasks(a.ctx, a.activeProject.ID, goal)
 }
@@ -571,7 +578,7 @@ func (a *App) SaveSetting(key, value string) error {
 		if strings.TrimSpace(apiKey) != "" {
 			a.planner = llm.NewPlanner(llm.NewGeminiClient(apiKey, model), a.db)
 		} else {
-			a.planner = llm.NewPlanner(llm.NewMockClient(), a.db)
+			a.planner = nil
 		}
 		if a.verifier != nil {
 			a.verifier.SetPlanner(a.planner)

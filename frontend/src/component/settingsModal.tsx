@@ -84,7 +84,7 @@ function ToggleSwitch({
 
 export default function SettingsModal({
   modalOpen,
-  appVersion = "0.1.3",
+  appVersion = "0.1.4",
   updateInfo,
   onCheckForUpdates,
   onOpenUpdateModal,
@@ -92,7 +92,7 @@ export default function SettingsModal({
   onSettingsSaved,
 }: SettingsModalProps) {
   const [apiKey, setApiKey] = useState("");
-  const [model, setModel] = useState("gemini-1.5-flash");
+  const [model, setModel] = useState("gemini-2.5-flash");
   const [notifyComplete, setNotifyComplete] = useState(true);
   const [notifyFailure, setNotifyFailure] = useState(true);
   const [notifySystem, setNotifySystem] = useState(true);
@@ -115,7 +115,7 @@ export default function SettingsModal({
         .then((settings) => {
           if (settings) {
             setApiKey(settings["llm_api_key"] || "");
-            setModel(settings["llm_model"] || "gemini-1.5-flash");
+            setModel(settings["llm_model"] || "gemini-2.5-flash");
             setNotifyComplete(settings["notify_complete"] !== "false");
             setNotifyFailure(settings["notify_failure"] !== "false");
             setNotifySystem(settings["notify_system"] !== "false");
@@ -271,7 +271,7 @@ export default function SettingsModal({
               </div>
               <input
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-500 outline-none focus:border-slate-400 transition-colors font-mono text-xs"
-                placeholder="gemini-2.0-flash"
+                placeholder="gemini-2.5-flash"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
               />
@@ -279,10 +279,10 @@ export default function SettingsModal({
               {/* Quick Model Presets */}
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {[
-                  { id: "gemini-2.0-flash", label: "2.0 Flash (Default)", tip: "Fast & intelligent standard model" },
-                  { id: "gemini-2.0-flash-lite", label: "2.0 Flash Lite", tip: "Highest throughput, lowest latency, avoids high-demand errors" },
-                  { id: "gemini-1.5-flash", label: "1.5 Flash", tip: "Extremely stable with high quota limits" },
-                  { id: "gemini-1.5-pro", label: "1.5 Pro", tip: "Detailed multi-step reasoning" },
+                  { id: "gemini-2.5-flash", label: "2.5 Flash (Default)", tip: "Fast, accurate, recommended default model" },
+                  { id: "gemini-2.5-flash-lite", label: "2.5 Flash Lite", tip: "Highest throughput, lowest latency, avoids high-demand errors" },
+                  { id: "gemini-2.5-pro", label: "2.5 Pro", tip: "Detailed multi-step reasoning for complex tasks" },
+                  { id: "gemini-2.0-flash", label: "2.0 Flash", tip: "Lightweight fallback model" },
                 ].map((preset) => {
                   const isSelected = model === preset.id;
                   return (
@@ -305,7 +305,7 @@ export default function SettingsModal({
               <p className="text-[10px] text-slate-400 mt-2 leading-relaxed flex items-start gap-1.5">
                 <LightbulbIcon className="w-3.5 h-3.5 text-amber-400 mt-0.5" />
                 <span>
-                  <strong>High demand?</strong> If Google returns a <em>"high demand"</em> error, switch to <strong>gemini-2.0-flash-lite</strong> or <strong>gemini-1.5-flash</strong>. The app also automatically tries these fallbacks seamlessly.
+                  <strong>High demand?</strong> If Google returns a <em>"high demand"</em> error, switch to <strong>gemini-2.5-flash-lite</strong> or <strong>gemini-2.0-flash</strong>. The app also automatically tries these fallbacks seamlessly.
                 </span>
               </p>
             </div>

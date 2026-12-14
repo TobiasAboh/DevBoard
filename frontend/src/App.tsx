@@ -102,7 +102,7 @@ function App() {
   const [autoOpenOnVerify, setAutoOpenOnVerify] = useState(false);
 
   // Auto-update state
-  const [appVersion, setAppVersion] = useState("0.1.3");
+  const [appVersion, setAppVersion] = useState("0.1.4");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -560,6 +560,10 @@ function App() {
             SetMiniboardMode(false);
             setProjectModalOpen(true);
           }}
+          onOpenSettings={() => {
+            SetMiniboardMode(false);
+            setSettingsModalOpen(true);
+          }}
         />
 
         {/* Dedicated Project Modal */}
@@ -738,6 +742,7 @@ function App() {
           onClose={() => setGenerateModalOpen(false)}
           onImportTasks={handleImportGeneratedTasks}
           onOpenProjectModal={() => setProjectModalOpen(true)}
+          onOpenSettings={() => setSettingsModalOpen(true)}
         />
 
         {/* Settings Modal (Milestone 13) */}

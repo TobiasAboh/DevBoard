@@ -23,7 +23,7 @@ func normalizeModelName(model string) string {
 	clean := strings.TrimSpace(model)
 	clean = strings.TrimPrefix(clean, "models/")
 	if clean == "" {
-		return "gemini-2.0-flash"
+		return "gemini-2.5-flash"
 	}
 	return clean
 }
@@ -39,12 +39,21 @@ func isHighDemandError(errMsg string, errCode int) bool {
 		strings.Contains(lower, "temporarily unavailable")
 }
 
+func isModelUnavailableError(errMsg string) bool {
+	lower := strings.ToLower(errMsg)
+	return strings.Contains(lower, "error (404)") ||
+		strings.Contains(lower, "is not found") ||
+		strings.Contains(lower, "not supported for generatecontent") ||
+		strings.Contains(lower, "deprecated") ||
+		strings.Contains(lower, "no longer available")
+}
+
 func NewGeminiClient(apiKey, model string) *GeminiClient {
 	return &GeminiClient{
 		apiKey: apiKey,
 		model:  normalizeModelName(model),
 		httpClient: &http.Client{
-			Timeout: 25 * time.Second,
+			Timeout: 45 * time.Second,
 		},
 	}
 }
@@ -140,14 +149,14 @@ func (gc *GeminiClient) callModel(ctx context.Context, prompt string) (string, e
 		return res, nil
 	}
 
-	// If primary model is experiencing high demand / 503 / 429, attempt fallback models automatically
-	if isHighDemandError(err.Error(), 0) {
-		fallbacks := []string{"gemini-2.0-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-8b"}
+	// If primary model is experiencing high demand (503/429) or retired/unavailable (404), try fallback models automatically
+	if isHighDemandError(err.Error(), 0) || isModelUnavailableError(err.Error()) {
+		fallbacks := []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"}
 		for _, fb := range fallbacks {
 			if fb == primaryModel {
 				continue
 			}
-			log.Printf("[GeminiClient] Model %s is experiencing high demand. Retrying with fallback %s...", primaryModel, fb)
+			log.Printf("[GeminiClient] Model %s failed (%v). Retrying with fallback %s...", primaryModel, err, fb)
 			fbRes, fbErr := gc.executeSingleCall(ctx, fb, prompt)
 			if fbErr == nil {
 				log.Printf("[GeminiClient] Succeeded with fallback model %s", fb)
