@@ -4,7 +4,15 @@ export type Task = storage.Task;
 export type Project = project.Project;
 export type FailureExplanation = llm.FailureExplanationResponse;
 export type UpdateInfo = updater.UpdateInfo;
-export type UpdateProgress = updater.UpdateProgress;
+
+export interface UpdateProgress {
+  stage: string;
+  percent: number;
+  downloaded: number;
+  total: number;
+  message: string;
+  error?: string;
+}
 
 export interface GeneratedTaskItem {
   title: string;

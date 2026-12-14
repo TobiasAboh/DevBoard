@@ -388,29 +388,6 @@ export namespace updater {
 	    }
 	}
 
-	export class UpdateProgress {
-	    stage: string;
-	    percent: number;
-	    downloaded: number;
-	    total: number;
-	    message: string;
-	    error?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new UpdateProgress(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.stage = source["stage"];
-	        this.percent = source["percent"];
-	        this.downloaded = source["downloaded"];
-	        this.total = source["total"];
-	        this.message = source["message"];
-	        this.error = source["error"];
-	    }
-	}
-
 }
 
 export namespace verifier {

@@ -207,7 +207,7 @@
     if (heroPrimaryBtn) {
       const primaryAsset = DOWNLOAD_ASSETS[osMeta.primaryKey];
       heroPrimaryBtn.dataset.dlKey = osMeta.primaryKey;
-      heroPrimaryBtn.setAttribute("href", primaryAsset.localUrl);
+      heroPrimaryBtn.setAttribute("href", primaryAsset.releaseUrl);
       heroPrimaryBtn.setAttribute("download", primaryAsset.filename);
     }
   }
