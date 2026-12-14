@@ -4,7 +4,10 @@ import {storage} from '../models';
 import {llm} from '../models';
 import {project} from '../models';
 import {tasks} from '../models';
+import {updater} from '../models';
 import {verifier} from '../models';
+
+export function CheckForUpdates():Promise<updater.UpdateInfo>;
 
 export function CreateTask(arg1:string,arg2:string,arg3:string):Promise<storage.Task>;
 
@@ -16,11 +19,17 @@ export function GenerateTaskPlan(arg1:string):Promise<llm.PlanResponse>;
 
 export function GetActiveProject():Promise<project.Project>;
 
+export function GetAppVersion():Promise<string>;
+
+export function GetPendingUpdate():Promise<updater.UpdateInfo>;
+
 export function GetProjectIndexStats():Promise<Record<string, any>>;
 
 export function GetSettings():Promise<Record<string, string>>;
 
 export function GetTask(arg1:string):Promise<tasks.TaskDetail>;
+
+export function InstallUpdate():Promise<void>;
 
 export function IsMiniboardMode():Promise<boolean>;
 

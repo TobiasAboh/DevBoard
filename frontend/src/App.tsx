@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import "./App.css";
-import { Task, Project, TaskVerificationResult, GeneratedTaskItem } from "./types";
+import {
+  Task,
+  Project,
+  TaskVerificationResult,
+  GeneratedTaskItem,
+  UpdateInfo,
+  UpdateProgress,
+} from "./types";
 import {
   OpenProject,
   CreateTask,
@@ -16,6 +23,10 @@ import {
   IsMiniboardMode,
   GetSettings,
   SaveSetting,
+  GetAppVersion,
+  GetPendingUpdate,
+  CheckForUpdates,
+  InstallUpdate,
 } from "../wailsjs/go/main/App";
 import { EventsOn, WindowMinimise, WindowToggleMaximise, Quit } from "../wailsjs/runtime/runtime";
 import Viewport from "./component/viewport";
@@ -25,6 +36,17 @@ import NewTaskModal from "./component/newTaskModal";
 import SettingsModal from "./component/settingsModal";
 import GenerateTasksModal from "./component/generateTasksModal";
 import Miniboard from "./component/miniboard";
+import UpdateModal from "./component/updateModal";
+import {
+  AlertTriangleIcon,
+  ArrowUpCircleIcon,
+  CheckCircleIcon,
+  DownloadIcon,
+  MinusIcon,
+  SquareIcon,
+  XIcon,
+  ZapIcon,
+} from "./component/icons";
 
 interface ToastNotification {
   title: string;
@@ -78,6 +100,15 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMiniboardMode, setIsMiniboardMode] = useState(false);
   const [autoOpenOnVerify, setAutoOpenOnVerify] = useState(false);
+
+  // Auto-update state
+  const [appVersion, setAppVersion] = useState("0.1.1");
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState("");
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProject, setActiveProject] = useState<Project | null>(null);
@@ -148,6 +179,20 @@ function App() {
         }
       })
       .catch((err) => console.error("Failed to load settings:", err));
+
+    GetAppVersion()
+      .then((ver) => {
+        if (ver) setAppVersion(ver);
+      })
+      .catch(() => {});
+
+    GetPendingUpdate()
+      .then((pending) => {
+        if (pending && pending.available) {
+          setUpdateInfo(pending);
+        }
+      })
+      .catch(() => {});
 
     // Listen to real-time status transitions emitted by verifier in Go backend
     const cancelStatusListener = EventsOn("task:status_changed", (data: any) => {
@@ -225,6 +270,24 @@ function App() {
       refreshAllTasks();
     });
 
+    // Listen for available updates & live download/install progress
+    const cancelUpdateAvailableListener = EventsOn("update:available", (info: UpdateInfo) => {
+      if (info && info.available) {
+        setUpdateInfo(info);
+        setUpdateBannerDismissed(false);
+      }
+    });
+
+    const cancelUpdateProgressListener = EventsOn("update:progress", (prog: UpdateProgress) => {
+      if (prog) {
+        setUpdateProgress(prog);
+        if (prog.stage === "error" && prog.error) {
+          setUpdateError(prog.error);
+          setIsUpdating(false);
+        }
+      }
+    });
+
     return () => {
       if (cancelStatusListener) cancelStatusListener();
       if (cancelWatcherListener) cancelWatcherListener();
@@ -232,6 +295,8 @@ function App() {
       if (cancelVerifiedListener) cancelVerifiedListener();
       if (cancelHotkeyListener) cancelHotkeyListener();
       if (cancelMiniboardListener) cancelMiniboardListener();
+      if (cancelUpdateAvailableListener) cancelUpdateAvailableListener();
+      if (cancelUpdateProgressListener) cancelUpdateProgressListener();
     };
   }, [refreshProjects, refreshTasks, refreshAllTasks]);
 
@@ -401,6 +466,38 @@ function App() {
     }
   };
 
+  // Manual check for updates (used by Settings modal)
+  const handleCheckForUpdates = useCallback(async (): Promise<UpdateInfo> => {
+    const info = await CheckForUpdates();
+    if (info && info.available) {
+      setUpdateInfo(info);
+      setUpdateBannerDismissed(false);
+    }
+    return info;
+  }, []);
+
+  // Trigger download & installation when the user clicks Update
+  const handleInstallUpdate = useCallback(async () => {
+    setUpdateError("");
+    setUpdateProgress({
+      stage: "downloading",
+      percent: 0,
+      downloaded: 0,
+      total: updateInfo?.assetSize || 0,
+      message: "Starting update download...",
+    });
+    setUpdateModalOpen(true);
+    setIsUpdating(true);
+    try {
+      await InstallUpdate();
+    } catch (err: any) {
+      console.error("Update failed:", err);
+      const msg = typeof err === "string" ? err : err?.message || "Failed to install update";
+      setUpdateError(msg);
+      setIsUpdating(false);
+    }
+  }, [updateInfo]);
+
   if (isMiniboardMode) {
     return (
       <div className="w-screen h-screen overflow-hidden bg-slate-900 flex flex-col">
@@ -427,6 +524,8 @@ function App() {
               setGenerateModalOpen(true);
             }
           }}
+          updateInfo={updateInfo}
+          onOpenUpdateModal={() => setUpdateModalOpen(true)}
         />
 
         {/* Taskman Daily Task Planner Modal (accessible directly in Miniboard mode) */}
@@ -446,6 +545,17 @@ function App() {
           modalOpen={projectModalOpen}
           onClose={() => setProjectModalOpen(false)}
           onOpenProject={handleOpenProject}
+        />
+
+        {/* Update Modal (accessible directly in Miniboard mode) */}
+        <UpdateModal
+          modalOpen={updateModalOpen}
+          updateInfo={updateInfo}
+          progress={updateProgress}
+          isUpdating={isUpdating}
+          errorMessage={updateError}
+          onClose={() => setUpdateModalOpen(false)}
+          onStartUpdate={handleInstallUpdate}
         />
       </div>
     );
@@ -469,15 +579,26 @@ function App() {
           )}
         </div>
 
-        {/* Window Controls */}
+        {/* Window Controls & Update Pill */}
         <div className="flex items-center h-full -mr-3 wails-no-drag">
+          {updateInfo?.available && (
+            <button
+              type="button"
+              onClick={() => setUpdateModalOpen(true)}
+              className="mr-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 text-[10px] font-bold transition-all cursor-pointer"
+              title={`Devboard v${updateInfo.latestVersion} is available — click to update`}
+            >
+              <ArrowUpCircleIcon className="w-3 h-3 text-emerald-400" />
+              <span>Update v{updateInfo.latestVersion}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => WindowMinimise()}
             className="h-full px-3.5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             title="Minimize"
           >
-            <span className="text-xs leading-none">─</span>
+            <MinusIcon className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -485,7 +606,7 @@ function App() {
             className="h-full px-3.5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             title="Maximize / Restore"
           >
-            <span className="text-[10px] leading-none">□</span>
+            <SquareIcon className="w-3 h-3" />
           </button>
           <button
             type="button"
@@ -493,7 +614,7 @@ function App() {
             className="h-full px-3.5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-rose-600 transition-colors cursor-pointer"
             title="Close"
           >
-            <span className="text-xs leading-none">✕</span>
+            <XIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       </header>
@@ -513,9 +634,13 @@ function App() {
             }`}
           >
             <div className="flex items-center gap-2">
-              <span className="text-sm shrink-0">
-                {toast.status === "completed" ? "✓" : toast.status === "failed" ? "⚠️" : "⚡"}
-              </span>
+              {toast.status === "completed" ? (
+                <CheckCircleIcon className="w-4 h-4 text-emerald-400" />
+              ) : toast.status === "failed" ? (
+                <AlertTriangleIcon className="w-4 h-4 text-rose-400" />
+              ) : (
+                <ZapIcon className="w-4 h-4 text-amber-400" />
+              )}
               <span className="font-bold text-xs leading-snug">{toast.title}</span>
             </div>
             {toast.message && (
@@ -596,10 +721,71 @@ function App() {
         {/* Settings Modal (Milestone 13) */}
         <SettingsModal
           modalOpen={settingsModalOpen}
+          appVersion={appVersion}
+          updateInfo={updateInfo}
+          onCheckForUpdates={handleCheckForUpdates}
+          onOpenUpdateModal={() => {
+            setSettingsModalOpen(false);
+            setUpdateModalOpen(true);
+          }}
           onClose={() => setSettingsModalOpen(false)}
           onSettingsSaved={() => {
             console.log("Settings updated successfully");
           }}
+        />
+
+        {/* Floating Update Available Notification Banner */}
+        {updateInfo?.available && !updateBannerDismissed && !updateModalOpen && (
+          <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-800/95 border border-emerald-500/60 shadow-2xl shadow-emerald-950/50 backdrop-blur-md max-w-sm">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+              <ArrowUpCircleIcon className="w-4 h-4" />
+            </div>
+            <div className="flex flex-col min-w-0 flex-1">
+              <span className="text-xs font-bold text-white leading-tight">
+                Devboard v{updateInfo.latestVersion} available
+              </span>
+              <span className="text-[11px] text-slate-400 truncate mt-0.5">
+                Current version: v{updateInfo.currentVersion}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleInstallUpdate}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold rounded-xl transition-colors cursor-pointer shadow-sm"
+              >
+                <DownloadIcon className="w-3 h-3" />
+                <span>Update</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpdateModalOpen(true)}
+                className="px-2 py-1.5 bg-slate-700/80 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold rounded-xl transition-colors cursor-pointer"
+                title="View release notes"
+              >
+                Notes
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpdateBannerDismissed(true)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-700/70 transition-colors cursor-pointer"
+                title="Dismiss"
+              >
+                <XIcon className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Update Modal */}
+        <UpdateModal
+          modalOpen={updateModalOpen}
+          updateInfo={updateInfo}
+          progress={updateProgress}
+          isUpdating={isUpdating}
+          errorMessage={updateError}
+          onClose={() => setUpdateModalOpen(false)}
+          onStartUpdate={handleInstallUpdate}
         />
       </div>
     </div>

@@ -2,6 +2,15 @@ import { useState } from "react";
 import { Project, GeneratedTaskItem } from "../types";
 import { GenerateDailyTasks } from "../../wailsjs/go/main/App";
 import FormattedTaskDescription from "./taskDescription";
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  CheckIcon,
+  LightbulbIcon,
+  PencilIcon,
+  SparklesIcon,
+  XIcon,
+} from "./icons";
 
 interface GenerateTasksModalProps {
   modalOpen: boolean;
@@ -153,7 +162,7 @@ export default function GenerateTasksModal({
         {/* Header */}
         <div className="flex justify-between items-center pb-2.5 border-b border-slate-700/80 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-lg">✨</span>
+            <SparklesIcon className="w-4 h-4 text-emerald-400" />
             <h2 className="font-extrabold text-base text-white">Taskman</h2>
             {activeProject ? (
               <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-2 py-0.5 rounded-full" title={activeProject.RootPath}>
@@ -169,8 +178,9 @@ export default function GenerateTasksModal({
             type="button"
             onClick={handleClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-700 transition-colors"
+            title="Close"
           >
-            ✕
+            <XIcon className="w-4 h-4" />
           </button>
         </div>
 
@@ -178,15 +188,16 @@ export default function GenerateTasksModal({
         {errorMessage && (
           <div className="bg-rose-950/80 border border-rose-800/80 text-rose-300 px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
-              <span>⚠️</span>
+              <AlertTriangleIcon className="w-4 h-4 text-rose-400" />
               <span>{errorMessage}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorMessage("")}
-              className="text-rose-400 hover:text-rose-200 text-xs font-bold"
+              className="text-rose-400 hover:text-rose-200 p-0.5 rounded transition-colors"
+              title="Dismiss"
             >
-              ✕
+              <XIcon className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
@@ -239,7 +250,7 @@ export default function GenerateTasksModal({
             {/* Strategy Callout */}
             {aiSummary && (
               <div className="px-3 py-1.5 bg-emerald-950/30 border border-emerald-800/40 rounded-xl text-[11px] text-emerald-300 flex items-center gap-2 shrink-0">
-                <span>💡</span>
+                <LightbulbIcon className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="truncate">{aiSummary}</span>
               </div>
             )}
@@ -294,9 +305,10 @@ export default function GenerateTasksModal({
                         <button
                           type="button"
                           onClick={() => toggleEditingDesc(idx)}
-                          className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold hover:bg-emerald-500/30 transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold hover:bg-emerald-500/30 transition-colors"
                         >
-                          Done ✓
+                          <span>Done</span>
+                          <CheckIcon className="w-3 h-3" />
                         </button>
                       </div>
                       <textarea
@@ -318,10 +330,10 @@ export default function GenerateTasksModal({
                       <button
                         type="button"
                         onClick={() => toggleEditingDesc(idx)}
-                        className="absolute top-1.5 right-1.5 text-[9px] text-slate-400 hover:text-white px-1.5 py-0.2 rounded bg-slate-800 border border-slate-700 transition-colors shadow-sm"
+                        className="absolute top-1.5 right-1.5 text-slate-400 hover:text-white p-1 rounded bg-slate-800 border border-slate-700 transition-colors shadow-sm"
                         title="Edit text"
                       >
-                        ✏️
+                        <PencilIcon className="w-3 h-3" />
                       </button>
                     </div>
                   )}
@@ -370,7 +382,7 @@ export default function GenerateTasksModal({
                 onClick={handleGenerate}
                 className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-xl transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
               >
-                <span>✨</span>
+                <SparklesIcon className="w-3.5 h-3.5" />
                 <span>{isGenerating ? "Synthesizing..." : "Generate Tasks"}</span>
               </button>
             </>
@@ -380,9 +392,10 @@ export default function GenerateTasksModal({
                 type="button"
                 onClick={() => setStep("input")}
                 disabled={isImporting}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-white rounded-xl transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-white rounded-xl transition-colors"
               >
-                ← Back
+                <ArrowLeftIcon className="w-3.5 h-3.5" />
+                <span>Back</span>
               </button>
               <div className="flex items-center gap-2">
                 <button
@@ -399,7 +412,7 @@ export default function GenerateTasksModal({
                   onClick={handleImport}
                   className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 active:scale-95"
                 >
-                  <span>✓</span>
+                  <CheckIcon className="w-3.5 h-3.5" />
                   <span>
                     {isImporting
                       ? "Importing..."

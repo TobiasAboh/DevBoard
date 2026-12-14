@@ -357,6 +357,62 @@ export namespace tasks {
 
 }
 
+export namespace updater {
+	
+	export class UpdateInfo {
+	    currentVersion: string;
+	    latestVersion: string;
+	    available: boolean;
+	    releaseNotes: string;
+	    releaseUrl: string;
+	    assetName: string;
+	    assetUrl: string;
+	    assetSize: number;
+	    publishedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.currentVersion = source["currentVersion"];
+	        this.latestVersion = source["latestVersion"];
+	        this.available = source["available"];
+	        this.releaseNotes = source["releaseNotes"];
+	        this.releaseUrl = source["releaseUrl"];
+	        this.assetName = source["assetName"];
+	        this.assetUrl = source["assetUrl"];
+	        this.assetSize = source["assetSize"];
+	        this.publishedAt = source["publishedAt"];
+	    }
+	}
+
+	export class UpdateProgress {
+	    stage: string;
+	    percent: number;
+	    downloaded: number;
+	    total: number;
+	    message: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateProgress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stage = source["stage"];
+	        this.percent = source["percent"];
+	        this.downloaded = source["downloaded"];
+	        this.total = source["total"];
+	        this.message = source["message"];
+	        this.error = source["error"];
+	    }
+	}
+
+}
+
 export namespace verifier {
 	
 	export class TaskVerificationResult {

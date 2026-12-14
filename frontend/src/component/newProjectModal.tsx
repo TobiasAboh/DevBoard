@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SelectFolder } from "../../wailsjs/go/main/App.js";
+import { FolderOpenIcon, XIcon } from "./icons";
 
 interface NewProjectModalProps {
   modalOpen: boolean;
@@ -59,14 +60,15 @@ export default function NewProjectModal({ modalOpen, onClose, onOpenProject }: N
       >
         <div className="flex justify-between items-center pb-2 border-b border-slate-700/60">
           <div className="flex items-center gap-2">
-            <span className="text-xl">📁</span>
+            <FolderOpenIcon className="w-5 h-5 text-emerald-400" />
             <h2 className="font-bold text-lg text-white">Open Project</h2>
           </div>
           <button
             onClick={onClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-700 transition-colors"
+            title="Close"
           >
-            ✕
+            <XIcon className="w-4 h-4" />
           </button>
         </div>
 

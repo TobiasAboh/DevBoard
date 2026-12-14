@@ -1,4 +1,5 @@
 import React from "react";
+import { ChevronDownIcon, ChevronUpIcon } from "./icons";
 
 interface FormattedTaskDescriptionProps {
   description: string;
@@ -157,9 +158,19 @@ export default function FormattedTaskDescription({
               e.stopPropagation();
               onToggleExpand();
             }}
-            className="font-medium text-slate-500 hover:text-emerald-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 font-medium text-slate-500 hover:text-emerald-400 transition-colors cursor-pointer"
           >
-            {isExpanded ? "▴ Collapse" : "▾ Expand"}
+            {isExpanded ? (
+              <>
+                <ChevronUpIcon className="w-3 h-3" />
+                <span>Collapse</span>
+              </>
+            ) : (
+              <>
+                <ChevronDownIcon className="w-3 h-3" />
+                <span>Expand</span>
+              </>
+            )}
           </button>
         </div>
       )}

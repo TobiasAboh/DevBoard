@@ -1,8 +1,10 @@
-import { storage, project, verifier, llm } from "../wailsjs/go/models";
+import { storage, project, verifier, llm, updater } from "../wailsjs/go/models";
 
 export type Task = storage.Task;
 export type Project = project.Project;
 export type FailureExplanation = llm.FailureExplanationResponse;
+export type UpdateInfo = updater.UpdateInfo;
+export type UpdateProgress = updater.UpdateProgress;
 
 export interface GeneratedTaskItem {
   title: string;

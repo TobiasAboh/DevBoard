@@ -1,6 +1,13 @@
 import Overview from "../pages/overview";
 import TasksKanban from "../pages/tasksKanban";
 import { Task, Project, TaskVerificationResult } from "../types";
+import {
+  ClipboardListIcon,
+  FolderIcon,
+  PictureInPictureIcon,
+  PlusIcon,
+  SparklesIcon,
+} from "./icons";
 
 interface ViewportProps {
   isSidebarOpen?: boolean;
@@ -44,7 +51,11 @@ export default function Viewport({
       {/* Top Header Row (fixed left-80 right-3, does not expand when sidebar closes) */}
       <header className="absolute top-3 left-80 right-3 min-h-[42px] h-[44px] flex justify-between items-center px-4 bg-slate-800 border border-slate-700 rounded-2xl shadow-xl z-10 backdrop-blur-md">
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-slate-400">{currentPage === "overview" ? "📁" : "📋"}</span>
+          {currentPage === "overview" ? (
+            <FolderIcon className="w-4 h-4 text-slate-400" />
+          ) : (
+            <ClipboardListIcon className="w-4 h-4 text-slate-400" />
+          )}
           {activeProject ? (
             <div className="flex items-center gap-1.5 font-bold text-white">
               <span className="text-emerald-400">{activeProject.Name}</span>
@@ -79,7 +90,7 @@ export default function Viewport({
               className="flex items-center gap-1.5 px-3 py-1 bg-slate-700/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/80 text-xs font-bold rounded-xl transition-all shadow-sm active:scale-95"
               title="Toggle Miniboard Floating View (Alt+M)"
             >
-              <span>🪟</span>
+              <PictureInPictureIcon className="w-3.5 h-3.5" />
               <span>Miniboard</span>
             </button>
           )}
@@ -90,7 +101,7 @@ export default function Viewport({
               className="flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold rounded-xl transition-all shadow-sm active:scale-95"
               title="Taskman - AI Task Planner"
             >
-              <span>✨</span>
+              <SparklesIcon className="w-3.5 h-3.5" />
               <span>Taskman</span>
             </button>
           )}
@@ -100,7 +111,7 @@ export default function Viewport({
               onClick={onOpenNewTaskModal}
               className="flex items-center gap-1.5 px-3 py-1 bg-white text-black hover:bg-slate-200 text-xs font-bold rounded-xl transition-all shadow-sm active:scale-95"
             >
-              <span>+</span>
+              <PlusIcon className="w-3.5 h-3.5" />
               <span>New Task</span>
             </button>
           )}

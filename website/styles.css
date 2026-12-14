@@ -329,10 +329,22 @@ button {
   width: 100%;
 }
 
+.icon-12 {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
 .icon-14 {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
+}
+
+.inline-icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .icon-18 {
@@ -1584,6 +1596,9 @@ button {
 }
 
 .rose-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--rose-300);
 }
 

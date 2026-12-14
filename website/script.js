@@ -257,6 +257,8 @@
     });
   });
 
+  const CHECK_SVG = `<svg class="icon-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+
   const copyBtn = document.getElementById("copy-source-cmd");
   const copyLabel = document.getElementById("copy-cmd-label");
   const sourceCmd = document.getElementById("source-build-command");
@@ -264,7 +266,7 @@
     copyBtn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(sourceCmd.textContent.trim());
-        copyLabel.textContent = "Copied ✓";
+        copyLabel.innerHTML = `<span class="inline-icon-label"><span>Copied</span>${CHECK_SVG}</span>`;
         showToast("Build command copied");
         setTimeout(() => {
           copyLabel.textContent = "Copy";
@@ -522,7 +524,11 @@
       if (refs.runner && runnerText) {
         refs.runner.classList.remove("is-running", "is-passed");
         if (runnerMode) refs.runner.classList.add(`is-${runnerMode}`);
-        refs.runnerText.textContent = runnerText;
+        if (runnerMode === "passed") {
+          refs.runnerText.innerHTML = `<span class="inline-icon-label">${CHECK_SVG}<span>${escapeHtml(runnerText)}</span></span>`;
+        } else {
+          refs.runnerText.textContent = runnerText;
+        }
       }
     }
 
@@ -558,8 +564,8 @@
       codeOutput.innerHTML = renderTokensUpTo(SNIPPET_JWT, totalChars(SNIPPET_JWT));
       setProgress(3);
       setChipState(watcherChip, watcherText, "synced", "All Verified");
-      setTaskVisual(task2, "verified", "Verified", "passed", "✓ Build & AI review passed");
-      setTaskVisual(task3, "verified", "Verified", "passed", "✓ PASS • 6/6 tests (0.12s)");
+      setTaskVisual(task2, "verified", "Verified", "passed", "Build & AI review passed");
+      setTaskVisual(task3, "verified", "Verified", "passed", "PASS • 6/6 tests (0.12s)");
       completeBanner?.classList.add("visible");
       setBarPhase("verify-phase-bar", "done");
       return;
@@ -591,7 +597,7 @@
 
         setBarPhase("verify-phase-bar", "done");
         setChipState(watcherChip, watcherText, "synced", "Verified");
-        setTaskVisual(task2, "celebrating", "Verified", "passed", "✓ Build & AI review passed");
+        setTaskVisual(task2, "celebrating", "Verified", "passed", "Build & AI review passed");
         setProgress(2);
         setTaskVisual(task3, "active", "In Progress", "", "");
         await sleep(1400);
@@ -625,7 +631,7 @@
 
         setBarPhase("verify-phase-bar", "done");
         setChipState(watcherChip, watcherText, "synced", "All Verified");
-        setTaskVisual(task3, "celebrating", "Verified", "passed", "✓ PASS • 6/6 tests (0.12s)");
+        setTaskVisual(task3, "celebrating", "Verified", "passed", "PASS • 6/6 tests (0.12s)");
         setProgress(3);
         completeBanner?.classList.add("visible");
         await sleep(2700);
@@ -701,7 +707,7 @@
       setChipState(statusChip, statusText, "synced", "Imported");
       if (planCount) planCount.textContent = "3 tasks";
       importBtn?.classList.add("done");
-      if (importBtnText) importBtnText.textContent = "✓ Imported to Board";
+      if (importBtnText) importBtnText.innerHTML = `<span class="inline-icon-label">${CHECK_SVG}<span>Imported to Board</span></span>`;
       setBarPhase("tm-phase-bar", "import");
       return;
     }
@@ -754,7 +760,7 @@
         setChipState(statusChip, statusText, "synced", "Imported");
         importBtn?.classList.remove("ready");
         importBtn?.classList.add("done");
-        if (importBtnText) importBtnText.textContent = "✓ Added to Board";
+        if (importBtnText) importBtnText.innerHTML = `<span class="inline-icon-label">${CHECK_SVG}<span>Added to Board</span></span>`;
         if (importNote) importNote.textContent = "Synced to pulse-analytics";
         cards.forEach((c) => c?.classList.add("imported"));
         await sleep(2600);

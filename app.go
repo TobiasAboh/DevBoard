@@ -19,6 +19,7 @@ import (
 	"toodle/internal/runner"
 	"toodle/internal/storage"
 	"toodle/internal/tasks"
+	"toodle/internal/updater"
 	"toodle/internal/verifier"
 	"toodle/internal/watcher"
 
@@ -44,6 +45,10 @@ type App struct {
 	planner        *llm.Planner
 	activeProject  *project.Project
 	hotkeyListener *hotkey.Listener
+	updater        *updater.Updater
+	pendingUpdate  *updater.UpdateInfo
+	updateMu       sync.Mutex
+	isUpdating     bool
 	isMiniboard    bool
 	savedGeometry  WindowGeometry
 	windowMu       sync.Mutex
@@ -85,6 +90,31 @@ func (a *App) startup(ctx context.Context) {
 			}()
 		}
 	}
+
+	// Initialize updater and run non-blocking startup check if enabled
+	a.updater = updater.NewUpdater()
+	a.updater.OnProgress = func(p updater.UpdateProgress) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "update:progress", p)
+		}
+	}
+	go func() {
+		time.Sleep(2500 * time.Millisecond)
+		if a.db != nil {
+			autoCheck, _ := a.db.GetSetting("auto_check_updates")
+			if autoCheck == "false" {
+				return
+			}
+		}
+		info, err := a.CheckForUpdates()
+		if err != nil {
+			log.Printf("[Updater] Startup update check skipped: %v", err)
+			return
+		}
+		if info != nil && info.Available {
+			log.Printf("[Updater] Update available: v%s -> v%s", info.CurrentVersion, info.LatestVersion)
+		}
+	}()
 
 	// Start OS-level global hotkey listener for Alt+V (Verification) and Alt+M (Miniboard)
 	a.hotkeyListener = hotkey.Start(a.ctx, func() {
@@ -241,7 +271,7 @@ func (a *App) OpenProject(name string, rootPath string) (*project.Project, error
 				if shouldNotifySystem {
 					go func() {
 						_ = notifier.Send(notifier.Notification{
-							Title:   fmt.Sprintf("✓ Task Completed: %s", task.Task.Title),
+							Title:   fmt.Sprintf("Task Completed: %s", task.Task.Title),
 							Message: "All verification tests passed successfully!",
 							Status:  notifier.StatusCompleted,
 							TaskID:  task.Task.ID,
@@ -265,7 +295,7 @@ func (a *App) OpenProject(name string, rootPath string) (*project.Project, error
 				if shouldNotifySystem {
 					go func() {
 						_ = notifier.Send(notifier.Notification{
-							Title:   fmt.Sprintf("⚠️ Task Needs Attention: %s", task.Task.Title),
+							Title:   fmt.Sprintf("Task Needs Attention: %s", task.Task.Title),
 							Message: failMsg,
 							Status:  notifier.StatusFailed,
 							TaskID:  task.Task.ID,
@@ -633,5 +663,102 @@ func (a *App) SetMiniboardMode(enable bool) error {
 	}
 
 	runtime.EventsEmit(a.ctx, "miniboard:mode_changed", a.isMiniboard)
+	return nil
+}
+
+// GetAppVersion returns the semantic version of this Devboard build.
+func (a *App) GetAppVersion() string {
+	return updater.NormalizeVersion(updater.CurrentVersion)
+}
+
+// GetPendingUpdate returns the cached update info if a newer release was already detected.
+func (a *App) GetPendingUpdate() *updater.UpdateInfo {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if a.pendingUpdate != nil && a.pendingUpdate.Available {
+		copyInfo := *a.pendingUpdate
+		return &copyInfo
+	}
+	return nil
+}
+
+// CheckForUpdates queries GitHub Releases for a newer version and notifies the UI if found.
+func (a *App) CheckForUpdates() (*updater.UpdateInfo, error) {
+	if a.updater == nil {
+		a.updater = updater.NewUpdater()
+	}
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
+	info, err := a.updater.CheckForUpdate(checkCtx)
+	if err != nil {
+		return nil, err
+	}
+
+	a.updateMu.Lock()
+	if info.Available {
+		a.pendingUpdate = info
+	} else {
+		a.pendingUpdate = nil
+	}
+	a.updateMu.Unlock()
+
+	if info.Available && a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "update:available", info)
+	}
+
+	return info, nil
+}
+
+// InstallUpdate downloads and applies the latest detected release, then exits the app if a restart is needed.
+func (a *App) InstallUpdate() error {
+	a.updateMu.Lock()
+	if a.isUpdating {
+		a.updateMu.Unlock()
+		return fmt.Errorf("an update is already in progress")
+	}
+	info := a.pendingUpdate
+	a.isUpdating = true
+	a.updateMu.Unlock()
+
+	defer func() {
+		a.updateMu.Lock()
+		a.isUpdating = false
+		a.updateMu.Unlock()
+	}()
+
+	if info == nil || !info.Available {
+		checked, err := a.CheckForUpdates()
+		if err != nil {
+			return fmt.Errorf("failed to check for updates: %w", err)
+		}
+		if !checked.Available {
+			return fmt.Errorf("Devboard is already up to date (v%s)", checked.CurrentVersion)
+		}
+		info = checked
+	}
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	shouldQuit, err := a.updater.DownloadAndApply(ctx, info)
+	if err != nil {
+		return err
+	}
+
+	if shouldQuit && a.ctx != nil {
+		go func() {
+			time.Sleep(900 * time.Millisecond)
+			runtime.Quit(a.ctx)
+		}()
+	}
+
 	return nil
 }

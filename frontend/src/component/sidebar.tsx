@@ -1,5 +1,12 @@
 import { useState } from "react";
 import { SidebarProps } from "../types";
+import {
+  ClipboardListIcon,
+  FolderOpenIcon,
+  LayoutDashboardIcon,
+  PlusIcon,
+  SettingsIcon,
+} from "./icons";
 
 export default function Sidebar({
   isOpen: propIsOpen,
@@ -61,7 +68,7 @@ export default function Sidebar({
                     : "text-slate-300 hover:bg-slate-700/50 hover:text-white border-transparent"
                 }`}
               >
-                <span>📊</span>
+                <LayoutDashboardIcon className="w-4 h-4 text-slate-300" />
                 <span>Overview</span>
               </button>
               <button
@@ -73,7 +80,7 @@ export default function Sidebar({
                     : "text-slate-300 hover:bg-slate-700/50 hover:text-white border-transparent"
                 }`}
               >
-                <span>📋</span>
+                <ClipboardListIcon className="w-4 h-4 text-slate-300" />
                 <span>Tasks & Verification</span>
               </button>
             </nav>
@@ -89,10 +96,10 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={onOpenProjectModal}
-                  className="w-5 h-5 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold transition-colors"
+                  className="w-5 h-5 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors"
                   title="Open Project Folder"
                 >
-                  +
+                  <PlusIcon className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -100,7 +107,7 @@ export default function Sidebar({
             <div className="flex flex-col gap-1.5 overflow-y-auto no-scrollbar flex-1 max-h-56 pr-0.5">
               {projects.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-6 px-2 text-center bg-slate-900/60 border border-dashed border-slate-700 rounded-xl">
-                  <span className="text-xl mb-1">📁</span>
+                  <FolderOpenIcon className="w-6 h-6 text-slate-400 mb-1.5" />
                   <p className="text-xs text-slate-400 mb-2">No projects opened</p>
                   {onOpenProjectModal && (
                     <button
@@ -169,7 +176,7 @@ export default function Sidebar({
             className="w-8 h-8 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0 border border-slate-600/60"
             title="Open Settings"
           >
-            ⚙️
+            <SettingsIcon className="w-4 h-4" />
           </button>
         )}
       </div>

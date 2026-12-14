@@ -1,8 +1,28 @@
 import { useState, useEffect } from "react";
 import { GetSettings, SaveSetting } from "../../wailsjs/go/main/App";
+import { UpdateInfo } from "../types";
+import {
+  AlertTriangleIcon,
+  ArrowUpCircleIcon,
+  BellIcon,
+  BotIcon,
+  CheckCircleIcon,
+  DownloadIcon,
+  KeyboardIcon,
+  LightbulbIcon,
+  PictureInPictureIcon,
+  RefreshCwIcon,
+  SettingsIcon,
+  XIcon,
+  ZapIcon,
+} from "./icons";
 
 interface SettingsModalProps {
   modalOpen: boolean;
+  appVersion?: string;
+  updateInfo?: UpdateInfo | null;
+  onCheckForUpdates?: () => Promise<UpdateInfo>;
+  onOpenUpdateModal?: () => void;
   onClose: () => void;
   onSettingsSaved?: () => void;
 }
@@ -64,6 +84,10 @@ function ToggleSwitch({
 
 export default function SettingsModal({
   modalOpen,
+  appVersion = "0.1.1",
+  updateInfo,
+  onCheckForUpdates,
+  onOpenUpdateModal,
   onClose,
   onSettingsSaved,
 }: SettingsModalProps) {
@@ -74,10 +98,16 @@ export default function SettingsModal({
   const [notifySystem, setNotifySystem] = useState(true);
   const [notifySound, setNotifySound] = useState(true);
   const [miniboardOnVerify, setMiniboardOnVerify] = useState(false);
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState(true);
   const [triggerMode, setTriggerMode] = useState<"auto" | "manual">("auto");
   const [showKey, setShowKey] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<
+    "idle" | "up_to_date" | "available" | "error"
+  >("idle");
+  const [updateCheckMessage, setUpdateCheckMessage] = useState("");
 
   useEffect(() => {
     if (modalOpen) {
@@ -91,13 +121,42 @@ export default function SettingsModal({
             setNotifySystem(settings["notify_system"] !== "false");
             setNotifySound(settings["notify_sound"] !== "false");
             setMiniboardOnVerify(settings["miniboard_on_verify"] === "true");
+            setAutoCheckUpdates(settings["auto_check_updates"] !== "false");
             setTriggerMode((settings["verification_trigger_mode"] as "auto" | "manual") || "auto");
           }
         })
         .catch((err) => console.error("Failed to load settings:", err));
       setSavedSuccess(false);
+      setUpdateCheckStatus(updateInfo?.available ? "available" : "idle");
+      setUpdateCheckMessage(
+        updateInfo?.available ? `Devboard v${updateInfo.latestVersion} is available` : ""
+      );
     }
-  }, [modalOpen]);
+  }, [modalOpen, updateInfo]);
+
+  const handleManualUpdateCheck = async () => {
+    if (!onCheckForUpdates || isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    setUpdateCheckStatus("idle");
+    setUpdateCheckMessage("");
+    try {
+      const info = await onCheckForUpdates();
+      if (info && info.available) {
+        setUpdateCheckStatus("available");
+        setUpdateCheckMessage(`Devboard v${info.latestVersion} is available`);
+      } else {
+        setUpdateCheckStatus("up_to_date");
+        setUpdateCheckMessage(`You're on the latest version (v${info?.currentVersion || appVersion})`);
+      }
+    } catch (err: any) {
+      setUpdateCheckStatus("error");
+      setUpdateCheckMessage(
+        typeof err === "string" ? err : err?.message || "Could not check for updates"
+      );
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -109,6 +168,7 @@ export default function SettingsModal({
       await SaveSetting("notify_system", String(notifySystem));
       await SaveSetting("notify_sound", String(notifySound));
       await SaveSetting("miniboard_on_verify", String(miniboardOnVerify));
+      await SaveSetting("auto_check_updates", String(autoCheckUpdates));
       await SaveSetting("verification_trigger_mode", triggerMode);
       setSavedSuccess(true);
       onSettingsSaved?.();
@@ -139,8 +199,8 @@ export default function SettingsModal({
       >
         {/* Header */}
         <div className="flex justify-between items-center pb-2 border-b border-slate-700/60">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">⚙️</span>
+          <div className="flex items-center gap-2.5">
+            <SettingsIcon className="w-5 h-5 text-emerald-400" />
             <div>
               <h2 className="font-bold text-lg text-white">Devboard Settings</h2>
               <p className="text-xs text-slate-400">Configure AI provider, notifications & hotkeys</p>
@@ -149,14 +209,15 @@ export default function SettingsModal({
           <button
             onClick={onClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-700 transition-colors"
+            title="Close"
           >
-            ✕
+            <XIcon className="w-4 h-4" />
           </button>
         </div>
 
         {savedSuccess && (
           <div className="bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 px-3 py-2 rounded-xl text-xs flex items-center gap-2 font-medium">
-            <span>✓</span>
+            <CheckCircleIcon className="w-4 h-4 text-emerald-400" />
             <span>Settings saved successfully!</span>
           </div>
         )}
@@ -165,7 +226,10 @@ export default function SettingsModal({
           {/* Section 1: AI Provider & API Key */}
           <div className="flex flex-col gap-2.5 p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-white text-sm">🤖 AI & LLM Provider</span>
+              <span className="font-bold text-white text-sm flex items-center gap-2">
+                <BotIcon className="w-4 h-4 text-emerald-400" />
+                <span>AI & LLM Provider</span>
+              </span>
               <span className="text-[10px] text-emerald-400 font-semibold px-2 py-0.5 bg-emerald-950/80 border border-emerald-800/80 rounded-md">
                 Gemini API
               </span>
@@ -238,15 +302,21 @@ export default function SettingsModal({
                   );
                 })}
               </div>
-              <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
-                💡 <strong>High demand?</strong> If Google returns a <em>"high demand"</em> error, switch to <strong>gemini-2.0-flash-lite</strong> or <strong>gemini-1.5-flash</strong>. The app also automatically tries these fallbacks seamlessly.
+              <p className="text-[10px] text-slate-400 mt-2 leading-relaxed flex items-start gap-1.5">
+                <LightbulbIcon className="w-3.5 h-3.5 text-amber-400 mt-0.5" />
+                <span>
+                  <strong>High demand?</strong> If Google returns a <em>"high demand"</em> error, switch to <strong>gemini-2.0-flash-lite</strong> or <strong>gemini-1.5-flash</strong>. The app also automatically tries these fallbacks seamlessly.
+                </span>
               </p>
             </div>
           </div>
 
           {/* Section 2: Verification Trigger Mode */}
           <div className="flex flex-col gap-2 p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl">
-            <span className="font-bold text-white text-sm">⚡ Verification Trigger Mode</span>
+            <span className="font-bold text-white text-sm flex items-center gap-2">
+              <ZapIcon className="w-4 h-4 text-amber-400" />
+              <span>Verification Trigger Mode</span>
+            </span>
             <p className="text-slate-400 text-[11px]">
               Choose whether task evaluation triggers automatically on file save or manually by you.
             </p>
@@ -302,7 +372,10 @@ export default function SettingsModal({
 
           {/* Section 3: Notifications (Milestone 15) */}
           <div className="flex flex-col gap-2 p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl">
-            <span className="font-bold text-white text-sm">🔔 Notifications & Alerts</span>
+            <span className="font-bold text-white text-sm flex items-center gap-2">
+              <BellIcon className="w-4 h-4 text-blue-400" />
+              <span>Notifications & Alerts</span>
+            </span>
             <p className="text-slate-400 text-[11px]">
               Control alerts and desktop notifications when tasks finish background verification.
             </p>
@@ -346,7 +419,10 @@ export default function SettingsModal({
           <div className="flex flex-col gap-2.5 p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl">
             <div className="flex items-center justify-between">
               <div>
-                <span className="font-bold text-white text-sm block">🪟 Miniboard Floating Companion</span>
+                <span className="font-bold text-white text-sm flex items-center gap-2">
+                  <PictureInPictureIcon className="w-4 h-4 text-blue-400" />
+                  <span>Miniboard Floating Companion</span>
+                </span>
                 <span className="text-slate-400 text-[11px] block">
                   Compact 3-task Kanban window that floats always-on-top in the corner
                 </span>
@@ -369,7 +445,10 @@ export default function SettingsModal({
 
           {/* Section 5: Keyboard Shortcuts (Milestone 14) */}
           <div className="flex flex-col gap-2 p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl">
-            <span className="font-bold text-white text-sm">⌨️ Global Keyboard Shortcuts</span>
+            <span className="font-bold text-white text-sm flex items-center gap-2">
+              <KeyboardIcon className="w-4 h-4 text-slate-300" />
+              <span>Global Keyboard Shortcuts</span>
+            </span>
             <div className="flex items-center justify-between mt-1">
               <div>
                 <span className="text-slate-200 font-semibold block">Trigger Verification</span>
@@ -387,6 +466,81 @@ export default function SettingsModal({
               <kbd className="px-3 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-emerald-300 font-mono text-xs font-bold shadow-sm">
                 Alt + M
               </kbd>
+            </div>
+          </div>
+
+          {/* Section 6: Software Updates */}
+          <div className="flex flex-col gap-2.5 p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-white text-sm flex items-center gap-2">
+                <ArrowUpCircleIcon className="w-4 h-4 text-emerald-400" />
+                <span>Software Updates</span>
+              </span>
+              <span className="text-[10px] text-slate-300 font-mono font-semibold px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-md">
+                v{appVersion}
+              </span>
+            </div>
+
+            <ToggleSwitch
+              checked={autoCheckUpdates}
+              onChange={setAutoCheckUpdates}
+              label="Automatically check for updates"
+              description="Check GitHub Releases on startup and notify when a new version is available"
+              activeColor="bg-emerald-500"
+            />
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1.5 text-[11px] min-w-0 flex-1">
+                {updateCheckStatus === "up_to_date" && (
+                  <span className="flex items-center gap-1.5 text-emerald-400 font-medium truncate">
+                    <CheckCircleIcon className="w-3.5 h-3.5" />
+                    <span className="truncate">{updateCheckMessage}</span>
+                  </span>
+                )}
+                {updateCheckStatus === "available" && (
+                  <span className="flex items-center gap-1.5 text-emerald-300 font-semibold truncate">
+                    <ArrowUpCircleIcon className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="truncate">{updateCheckMessage}</span>
+                  </span>
+                )}
+                {updateCheckStatus === "error" && (
+                  <span className="flex items-center gap-1.5 text-rose-400 truncate" title={updateCheckMessage}>
+                    <AlertTriangleIcon className="w-3.5 h-3.5" />
+                    <span className="truncate">{updateCheckMessage}</span>
+                  </span>
+                )}
+                {updateCheckStatus === "idle" && (
+                  <span className="text-slate-400 truncate">
+                    Check GitHub Releases for newer builds
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {updateInfo?.available && onOpenUpdateModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenUpdateModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] rounded-xl transition-colors"
+                  >
+                    <DownloadIcon className="w-3.5 h-3.5" />
+                    <span>Update</span>
+                  </button>
+                )}
+                {onCheckForUpdates && (
+                  <button
+                    type="button"
+                    disabled={isCheckingUpdate}
+                    onClick={handleManualUpdateCheck}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-[11px] rounded-xl transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCwIcon
+                      className={`w-3.5 h-3.5 ${isCheckingUpdate ? "animate-spin text-emerald-400" : ""}`}
+                    />
+                    <span>{isCheckingUpdate ? "Checking..." : "Check Now"}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

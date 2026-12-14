@@ -1,7 +1,27 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Task, Project, TaskVerificationResult, sortTasksByPriority } from "../types";
+import { Task, Project, TaskVerificationResult, UpdateInfo, sortTasksByPriority } from "../types";
 import { WindowMinimise, Quit } from "../../wailsjs/runtime/runtime";
 import FormattedTaskDescription from "./taskDescription";
+import {
+  AlertTriangleIcon,
+  ArrowUpCircleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClipboardCheckIcon,
+  FolderOpenIcon,
+  HourglassIcon,
+  LightbulbIcon,
+  LoaderIcon,
+  MaximizeIcon,
+  MinusIcon,
+  PartyPopperIcon,
+  PlayIcon,
+  PlusIcon,
+  SettingsIcon,
+  SparklesIcon,
+  TargetIcon,
+  XIcon,
+} from "./icons";
 
 interface MiniboardProps {
   activeProject: Project | null;
@@ -17,6 +37,8 @@ interface MiniboardProps {
   onToggleAutoOpen: (val: boolean) => void;
   onOpenProjectModal?: () => void;
   onOpenGenerateModal?: () => void;
+  updateInfo?: UpdateInfo | null;
+  onOpenUpdateModal?: () => void;
 }
 
 type TaskAnimPhase = "waiting_focus" | "celebrating" | "sliding_out";
@@ -35,6 +57,8 @@ export default function Miniboard({
   onToggleAutoOpen,
   onOpenProjectModal,
   onOpenGenerateModal,
+  updateInfo,
+  onOpenUpdateModal,
 }: MiniboardProps) {
   const [activeTab, setActiveTab] = useState<"active" | "completed">("active");
   const [showSettings, setShowSettings] = useState(false);
@@ -224,6 +248,18 @@ export default function Miniboard({
         </div>
 
         <div className="flex items-center gap-1 shrink-0 wails-no-drag">
+          {/* Update Available Button */}
+          {updateInfo?.available && onOpenUpdateModal && (
+            <button
+              type="button"
+              onClick={onOpenUpdateModal}
+              className="w-6 h-6 flex items-center justify-center rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/50 transition-colors"
+              title={`Update v${updateInfo.latestVersion} available`}
+            >
+              <ArrowUpCircleIcon className="w-3.5 h-3.5" />
+            </button>
+          )}
+
           {/* Miniboard Inline Settings Toggle */}
           <button
             type="button"
@@ -235,37 +271,37 @@ export default function Miniboard({
             }`}
             title="Miniboard Settings"
           >
-            <span className="text-xs leading-none">⚙</span>
+            <SettingsIcon className="w-3.5 h-3.5" />
           </button>
 
           {/* Expand to Full Devboard Window */}
           <button
             type="button"
             onClick={onExpand}
-            className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors text-xs font-bold"
+            className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
             title="Expand to Full Devboard (Alt+M)"
           >
-            <span className="text-[11px] leading-none">⛶</span>
+            <MaximizeIcon className="w-3.5 h-3.5" />
           </button>
 
           {/* Minimize Window */}
           <button
             type="button"
             onClick={() => WindowMinimise()}
-            className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors text-xs"
+            className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
             title="Minimize"
           >
-            <span className="text-xs leading-none">─</span>
+            <MinusIcon className="w-3.5 h-3.5" />
           </button>
 
           {/* Close Window */}
           <button
             type="button"
             onClick={() => Quit()}
-            className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 transition-colors text-xs"
+            className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 transition-colors"
             title="Close"
           >
-            <span className="text-xs leading-none">✕</span>
+            <XIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       </header>
@@ -280,9 +316,10 @@ export default function Miniboard({
             <button
               type="button"
               onClick={() => setShowSettings(false)}
-              className="text-slate-400 hover:text-white text-xs"
+              className="text-slate-400 hover:text-white p-0.5 rounded transition-colors"
+              title="Close settings"
             >
-              ✕
+              <XIcon className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -324,7 +361,10 @@ export default function Miniboard({
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
-          <span>🎯 Active</span>
+          <span className="flex items-center gap-1.5">
+            <TargetIcon className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Active</span>
+          </span>
           <span className="px-1.5 py-0.2 rounded-md bg-slate-900 text-[10px] font-mono text-emerald-400">
             {funneledActiveTasks.length}
           </span>
@@ -339,7 +379,10 @@ export default function Miniboard({
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
-          <span>✓ Completed</span>
+          <span className="flex items-center gap-1.5">
+            <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Completed</span>
+          </span>
           <span className="px-1.5 py-0.2 rounded-md bg-slate-900 text-[10px] font-mono text-slate-400">
             {completedTasks.length}
           </span>
@@ -350,7 +393,7 @@ export default function Miniboard({
       <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar p-3 flex flex-col gap-2.5 min-h-0">
         {!activeProject ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-4 bg-slate-800/40 border border-dashed border-slate-700 rounded-xl my-auto">
-            <span className="text-2xl mb-1.5">📁</span>
+            <FolderOpenIcon className="w-8 h-8 text-slate-400 mb-2" />
             <p className="text-xs font-bold text-white">No Active Project</p>
             <p className="text-[10px] text-slate-400 mt-1 mb-3">
               Open a project in the full Devboard window to view its miniboard.
@@ -370,7 +413,7 @@ export default function Miniboard({
             {/* 3-Task Focus Funnel Feed */}
             {funneledActiveTasks.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center bg-slate-800/30 border border-dashed border-slate-700/60 rounded-xl my-auto">
-                <span className="text-2xl mb-1.5">🎉</span>
+                <PartyPopperIcon className="w-8 h-8 text-emerald-400 mb-2" />
                 <p className="text-xs font-bold text-white">All Active Tasks Completed!</p>
                 <p className="text-[10px] text-slate-400 mt-1 mb-3">
                   Create a new task below or review your achievements in the Completed tab.
@@ -390,7 +433,7 @@ export default function Miniboard({
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs rounded-xl transition-all shadow-sm active:scale-95"
                       title="Taskman - AI Task Planner"
                     >
-                      <span>✨</span>
+                      <SparklesIcon className="w-3.5 h-3.5" />
                       <span>Taskman</span>
                     </button>
                   )}
@@ -462,12 +505,12 @@ export default function Miniboard({
                       >
                         {isCelebrating ? (
                           <>
-                            <span className="text-[10px]">✓</span>
+                            <CheckIcon className="w-3 h-3" />
                             <span>Complete!</span>
                           </>
                         ) : isWaitingFocus ? (
                           <>
-                            <span>✓</span>
+                            <CheckIcon className="w-3 h-3" />
                             <span>Ready (focus window)</span>
                           </>
                         ) : isVerifying ? (
@@ -495,7 +538,7 @@ export default function Miniboard({
                       <div className="mt-2 p-2 bg-black/60 border border-rose-900/60 rounded-lg text-[10px] flex flex-col gap-1">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-rose-400 flex items-center gap-1">
-                            <span>⚠️</span>
+                            <AlertTriangleIcon className="w-3 h-3" />
                             <span>Check Error</span>
                           </span>
                           {onExplainFailure && !failureInfo && (
@@ -503,9 +546,16 @@ export default function Miniboard({
                               type="button"
                               disabled={isDiagnosing}
                               onClick={() => onExplainFailure(task.id)}
-                              className="px-1.5 py-0.2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-600/40 rounded text-[9px] font-semibold"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-600/40 rounded text-[9px] font-semibold"
                             >
-                              {isDiagnosing ? "..." : "✨ Ask AI"}
+                              {isDiagnosing ? (
+                                "..."
+                              ) : (
+                                <>
+                                  <SparklesIcon className="w-2.5 h-2.5" />
+                                  <span>Ask AI</span>
+                                </>
+                              )}
                             </button>
                           )}
                         </div>
@@ -518,7 +568,10 @@ export default function Miniboard({
                     {/* AI Diagnosis Drawer */}
                     {failureInfo && !isFinished && (
                       <div className="mt-2 p-2 bg-slate-900 border border-amber-900/60 rounded-lg text-[10px]">
-                        <span className="font-bold text-amber-300">💡 AI Diagnosis:</span>
+                        <span className="font-bold text-amber-300 flex items-center gap-1">
+                          <LightbulbIcon className="w-3 h-3" />
+                          <span>AI Diagnosis:</span>
+                        </span>
                         <p className="text-slate-300 mt-0.5 leading-normal">{failureInfo.explanation}</p>
                       </div>
                     )}
@@ -527,7 +580,7 @@ export default function Miniboard({
                     <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-700/60 text-[10px]">
                       {isFinished ? (
                         <div className="flex items-center gap-1.5 text-[10px] text-emerald-400 font-semibold">
-                          <span>✓</span>
+                          <CheckIcon className="w-3 h-3" />
                           <span>
                             {isWaitingFocus
                               ? "Focus window to complete"
@@ -543,7 +596,11 @@ export default function Miniboard({
                           onClick={() => onVerifyTask(task.id)}
                           className="flex items-center gap-1 px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white rounded-lg font-bold transition-all shadow-sm active:scale-95 text-[10px]"
                         >
-                          <span>{isVerifying ? "⚙" : "►"}</span>
+                          {isVerifying ? (
+                            <LoaderIcon className="w-3 h-3 animate-spin text-amber-400" />
+                          ) : (
+                            <PlayIcon className="w-2.5 h-2.5" />
+                          )}
                           <span>{isVerifying ? "Verifying..." : "Verify"}</span>
                         </button>
                       ) : null}
@@ -559,7 +616,7 @@ export default function Miniboard({
             {/* Funnel Queue Status Pill */}
             {queuedCount > 0 && (
               <div className="flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-800/40 border border-dashed border-slate-700/80 rounded-xl text-[10px] text-slate-400">
-                <span>⏳</span>
+                <HourglassIcon className="w-3.5 h-3.5 text-slate-400" />
                 <span>
                   <strong>+{queuedCount}</strong> more in queue — auto-funnels in as tasks complete
                 </span>
@@ -571,7 +628,7 @@ export default function Miniboard({
           <>
             {completedTasks.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center bg-slate-800/30 border border-dashed border-slate-700/60 rounded-xl my-auto">
-                <span className="text-2xl mb-1.5">📋</span>
+                <ClipboardCheckIcon className="w-8 h-8 text-slate-500 mb-2" />
                 <p className="text-xs font-bold text-white">No Completed Tasks Yet</p>
                 <p className="text-[10px] text-slate-400 mt-1">
                   Verified tasks will appear here with review details.
@@ -600,8 +657,9 @@ export default function Miniboard({
                       >
                         {task.title}
                       </h4>
-                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/80 shrink-0">
-                        ✓ Verified
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/80 shrink-0">
+                        <CheckIcon className="w-2.5 h-2.5" />
+                        <span>Verified</span>
                       </span>
                     </div>
 
@@ -622,7 +680,7 @@ export default function Miniboard({
                           onClick={() => toggleReview(task.id)}
                           className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
                         >
-                          <span>✨</span>
+                          <SparklesIcon className="w-3 h-3" />
                           <span>{isExpanded ? "Hide Review" : "View AI Review"}</span>
                         </button>
                         {isExpanded && (
@@ -681,7 +739,7 @@ export default function Miniboard({
                 onClick={() => setShowNewTaskInput(true)}
                 className="flex items-center gap-1 text-xs font-bold text-slate-300 hover:text-white transition-colors"
               >
-                <span>+</span>
+                <PlusIcon className="w-3.5 h-3.5" />
                 <span>New Task</span>
               </button>
               {onOpenGenerateModal && (
@@ -691,7 +749,7 @@ export default function Miniboard({
                   className="flex items-center gap-1 px-2 py-0.5 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold rounded-lg transition-all shadow-sm active:scale-95"
                   title="Taskman - AI Task Planner"
                 >
-                  <span>✨</span>
+                  <SparklesIcon className="w-3 h-3" />
                   <span>Taskman</span>
                 </button>
               )}

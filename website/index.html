@@ -15,7 +15,7 @@
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <!-- Ambient Background -->
@@ -29,7 +29,7 @@
       <a href="#" class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-name">DEVBOARD</span>
-        <span class="brand-version">v0.1</span>
+        <span class="brand-version">v0.1.1</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
@@ -117,7 +117,9 @@
             <span id="hero-download-label">Download for Windows</span>
           </a>
           <a href="#demo-taskman" class="btn btn-taskman btn-lg">
-            <span>▶</span>
+            <svg class="icon-14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
             <span>Watch Demos</span>
           </a>
         </div>
@@ -163,7 +165,10 @@
           <div class="demo-window tm-input-pane">
             <div class="board-topbar">
               <div class="board-brand">
-                <span>✨</span>
+                <svg class="icon-14" style="color: var(--emerald-400);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+                  <path d="M20 3v4"/><path d="M22 5h-4"/>
+                </svg>
                 <span class="board-title">TASKMAN</span>
                 <span class="board-slash">/</span>
                 <span class="board-project">pulse-analytics</span>
@@ -193,7 +198,10 @@
               <div class="tm-action-row">
                 <span class="tm-hint-text mono" id="tm-hint-text">Waiting for goal...</span>
                 <div class="tm-generate-pill" id="tm-generate-pill">
-                  <span>✨</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+                    <path d="M20 3v4"/><path d="M22 5h-4"/>
+                  </svg>
                   <span id="tm-generate-label">Generate Plan</span>
                 </div>
               </div>
@@ -487,9 +495,18 @@
 
               <div class="ai-traceback-box">
                 <div class="ai-traceback-head">
-                  <span class="rose-text">⚠ pytest tests/test_tax.py</span>
+                  <span class="rose-text">
+                    <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+                      <path d="M12 9v4"/><path d="M12 17h.01"/>
+                    </svg>
+                    <span>pytest tests/test_tax.py</span>
+                  </span>
                   <div class="ask-ai-pill" id="ai-ask-btn">
-                    <span>✨</span>
+                    <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+                      <path d="M20 3v4"/><path d="M22 5h-4"/>
+                    </svg>
                     <span id="ai-ask-label">Ask AI</span>
                   </div>
                 </div>
@@ -512,7 +529,9 @@
             <div class="loop-scanline ai-scanline"></div>
             <div class="board-topbar">
               <div class="board-brand">
-                <span>🔍</span>
+                <svg class="icon-14" style="color: var(--amber-400);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
                 <span class="board-title">AI DIAGNOSIS</span>
               </div>
               <div class="watcher-chip" id="ai-status-chip">
@@ -583,7 +602,14 @@
 
           <article class="feature-card">
             <div class="feature-top">
-              <div class="feature-icon emerald">📋</div>
+              <div class="feature-icon emerald">
+                <svg class="icon-18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                  <path d="M12 11h4"/><path d="M12 16h4"/>
+                  <path d="M8 11h.01"/><path d="M8 16h.01"/>
+                </svg>
+              </div>
               <span class="feature-tag emerald">Multi-Repo</span>
             </div>
             <h3>Overview &amp; Kanban</h3>
@@ -592,7 +618,11 @@
 
           <article class="feature-card">
             <div class="feature-top">
-              <div class="feature-icon amber">⚡</div>
+              <div class="feature-icon amber">
+                <svg class="icon-18" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>
+                </svg>
+              </div>
               <span class="feature-tag amber">Local-First</span>
             </div>
             <h3>Native Binary &amp; SQLite</h3>
@@ -662,7 +692,7 @@
               <div>
                 <div class="os-title-row">
                   <h3>Windows</h3>
-                  <span class="version-pill">v0.1.0</span>
+                  <span class="version-pill">v0.1.1</span>
                 </div>
                 <p class="os-req">Windows 10 / 11 (64-bit) • Built-in WebView2</p>
               </div>
@@ -684,7 +714,11 @@
                   data-dl-key="windows-installer"
                 >
                   <span>Download Setup.exe</span>
-                  <span>↓</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
                 </a>
               </div>
 
@@ -702,7 +736,11 @@
                   data-dl-key="windows-portable"
                 >
                   <span>Download DevBoard.exe</span>
-                  <span>↓</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
                 </a>
               </div>
             </div>
@@ -714,7 +752,7 @@
               <div>
                 <div class="os-title-row">
                   <h3>macOS</h3>
-                  <span class="version-pill">v0.1.0</span>
+                  <span class="version-pill">v0.1.1</span>
                 </div>
                 <p class="os-req">macOS 12+ • Native WKWebView</p>
               </div>
@@ -736,7 +774,11 @@
                   data-dl-key="macos-arm64"
                 >
                   <span>Download for Apple Silicon</span>
-                  <span>↓</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
                 </a>
               </div>
 
@@ -754,7 +796,11 @@
                   data-dl-key="macos-intel"
                 >
                   <span>Download for Intel Mac</span>
-                  <span>↓</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
                 </a>
               </div>
             </div>
@@ -766,7 +812,7 @@
               <div>
                 <div class="os-title-row">
                   <h3>Linux</h3>
-                  <span class="version-pill">v0.1.0</span>
+                  <span class="version-pill">v0.1.1</span>
                 </div>
                 <p class="os-req">Ubuntu, Debian, Fedora, Arch • WebKit2GTK</p>
               </div>
@@ -788,7 +834,11 @@
                   data-dl-key="linux-tarball"
                 >
                   <span>Download .tar.gz</span>
-                  <span>↓</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
                 </a>
               </div>
 
@@ -806,7 +856,11 @@
                   data-dl-key="linux-deb"
                 >
                   <span>Download .deb</span>
-                  <span>↓</span>
+                  <svg class="icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
                 </a>
               </div>
             </div>
@@ -856,6 +910,6 @@
   <!-- Toast Notification -->
   <div class="toast-container" id="site-toast" role="status" aria-live="polite"></div>
 
-  <script src="./script.js?v=5"></script>
+  <script src="./script.js?v=6"></script>
 </body>
 </html>

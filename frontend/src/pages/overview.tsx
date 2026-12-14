@@ -1,6 +1,19 @@
 import { useState } from "react";
 import { Task, TaskListProps, TaskVerificationResult, sortTasksByPriority } from "../types";
 import FormattedTaskDescription from "../component/taskDescription";
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  CircleDotIcon,
+  CircleIcon,
+  ClipboardListIcon,
+  LightbulbIcon,
+  LoaderIcon,
+  PlayIcon,
+  SparklesIcon,
+  XIcon,
+  ZapIcon,
+} from "../component/icons";
 
 interface TaskItemProps {
   task: Task;
@@ -31,32 +44,32 @@ function TaskListItem({
         return {
           label: "Completed",
           classes: "bg-emerald-950/80 text-emerald-400 border border-emerald-800/80",
-          icon: "✓",
+          icon: <CheckIcon className="w-3 h-3" />,
         };
       case "verifying":
         return {
           label: "Verifying...",
           classes: "bg-amber-950/80 text-amber-300 border border-amber-800/80 animate-pulse",
-          icon: "⚙",
+          icon: <LoaderIcon className="w-3 h-3 animate-spin" />,
         };
       case "failed":
         return {
           label: "Failed",
           classes: "bg-rose-950/80 text-rose-300 border border-rose-800/80",
-          icon: "✕",
+          icon: <XIcon className="w-3 h-3" />,
         };
       case "in_progress":
         return {
           label: "In Progress",
           classes: "bg-blue-950/80 text-blue-300 border border-blue-800/80",
-          icon: "◐",
+          icon: <CircleDotIcon className="w-3 h-3" />,
         };
       case "todo":
       default:
         return {
           label: "Todo",
           classes: "bg-slate-700/80 text-slate-300 border border-slate-600/80",
-          icon: "○",
+          icon: <CircleIcon className="w-3 h-3" />,
         };
     }
   };
@@ -148,7 +161,7 @@ function TaskListItem({
                 </>
               ) : (
                 <>
-                  <span>▶</span>
+                  <PlayIcon className="w-3 h-3" />
                   <span>Verify</span>
                 </>
               )}
@@ -194,7 +207,7 @@ function TaskListItem({
         <div className="mt-3 p-3.5 bg-slate-900/90 border border-rose-900/60 rounded-xl text-xs flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-bold text-rose-400">
-              <span>⚠️</span>
+              <AlertTriangleIcon className="w-3.5 h-3.5" />
               <span>Build / Syntax Error</span>
             </div>
             {onExplainFailure && !failureInfo && (
@@ -212,7 +225,7 @@ function TaskListItem({
                   </>
                 ) : (
                   <>
-                    <span>✨</span>
+                    <SparklesIcon className="w-3.5 h-3.5" />
                     <span>Ask AI to Explain Error</span>
                   </>
                 )}
@@ -229,7 +242,7 @@ function TaskListItem({
       {showDetails && verificationResult?.llmFeedback && !failureInfo && (
         <div className="mt-3 p-3.5 bg-slate-900/90 border border-emerald-900/50 rounded-xl text-xs flex flex-col gap-2">
           <div className="flex items-center gap-1.5 font-bold text-emerald-400">
-            <span>✨</span>
+            <SparklesIcon className="w-3.5 h-3.5" />
             <span>AI Code Review Verdict</span>
           </div>
           <p className="text-slate-300 leading-relaxed whitespace-pre-wrap">{verificationResult.llmFeedback}</p>
@@ -240,7 +253,7 @@ function TaskListItem({
       {showDetails && failureInfo && (
         <div className="mt-3 p-3.5 bg-slate-900/90 border border-rose-900/50 rounded-xl text-xs flex flex-col gap-2">
           <div className="flex items-center gap-1.5 font-bold text-rose-400">
-            <span>⚠️</span>
+            <AlertTriangleIcon className="w-3.5 h-3.5" />
             <span>AI Failure Explanation: {failureInfo.failedTest || "Command failed"}</span>
           </div>
           {failureInfo.explanation && (
@@ -424,7 +437,7 @@ export default function Overview({
             <ul className="flex flex-col w-full flex-1 overflow-y-auto no-scrollbar gap-2.5 p-5">
               {filteredTasks.length === 0 ? (
                 <div className="flex flex-col items-center justify-center flex-1 py-16 text-center text-slate-400">
-                  <span className="text-3xl mb-2">📋</span>
+                  <ClipboardListIcon className="w-8 h-8 text-slate-500 mb-2.5" />
                   <p className="font-semibold text-sm text-slate-300">
                     {tasks.length === 0 ? "No tasks created yet" : "No tasks match this filter"}
                   </p>
@@ -465,7 +478,7 @@ export default function Overview({
             {/* Project Status Card */}
             <div className="flex flex-col p-5 bg-slate-800/90 border border-slate-700/80 rounded-2xl shadow-xl">
               <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">⚡</span>
+                <ZapIcon className="w-4 h-4 text-amber-400" />
                 <h3 className="font-bold text-sm text-white">Active Project</h3>
               </div>
 
@@ -505,7 +518,7 @@ export default function Overview({
             {/* Quick Actions Card */}
             <div className="flex flex-col p-5 bg-slate-800/90 border border-slate-700/80 rounded-2xl shadow-xl text-xs gap-3">
               <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                <span>💡</span>
+                <LightbulbIcon className="w-4 h-4 text-amber-400" />
                 <span>Verification Workflow</span>
               </h3>
               <p className="text-slate-300 text-[11px] leading-relaxed">
