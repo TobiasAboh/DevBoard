@@ -453,6 +453,9 @@ export default function Miniboard({
                 const verificationResult = verificationResults[task.id];
                 const rawError = verificationResult?.error;
                 const failureInfo = verificationResult?.failureExplanation;
+                const llmFeedback = verificationResult?.llmFeedback;
+                const missingItems = verificationResult?.missingItems;
+                const isReviewHidden = !!expandedReviews[task.id];
                 const isCardExpanded = !!expandedCardIds[task.id];
 
                 return (
@@ -573,6 +576,42 @@ export default function Miniboard({
                           <span>AI Diagnosis:</span>
                         </span>
                         <p className="text-slate-300 mt-0.5 leading-normal">{failureInfo.explanation}</p>
+                      </div>
+                    )}
+
+                    {/* AI Code Review Feedback when verification did not pass */}
+                    {llmFeedback && !failureInfo && !isFinished && (
+                      <div className="mt-2 p-2 bg-amber-950/30 border border-amber-800/50 rounded-lg text-[10px] flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-amber-300 flex items-center gap-1">
+                            <SparklesIcon className="w-3 h-3" />
+                            <span>AI Review</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleReview(task.id)}
+                            className="text-[9px] font-semibold text-amber-300/80 hover:text-amber-200 transition-colors"
+                          >
+                            {isReviewHidden ? "Show" : "Hide"}
+                          </button>
+                        </div>
+                        {!isReviewHidden && (
+                          <div className="flex flex-col gap-1 max-h-28 overflow-y-auto custom-scrollbar pr-1">
+                            <p className="text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
+                              {llmFeedback}
+                            </p>
+                            {missingItems && missingItems.length > 0 && (
+                              <ul className="space-y-0.5 pt-1 border-t border-amber-900/40 text-amber-200/90">
+                                {missingItems.map((item, idx) => (
+                                  <li key={idx} className="flex items-start gap-1.5 leading-snug">
+                                    <span className="w-1 h-1 rounded-full bg-amber-400 mt-1.5 shrink-0" />
+                                    <span className="flex-1 min-w-0">{item}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 

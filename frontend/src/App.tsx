@@ -102,7 +102,7 @@ function App() {
   const [autoOpenOnVerify, setAutoOpenOnVerify] = useState(false);
 
   // Auto-update state
-  const [appVersion, setAppVersion] = useState("0.1.6");
+  const [appVersion, setAppVersion] = useState("0.1.7");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);

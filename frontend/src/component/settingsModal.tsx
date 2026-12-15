@@ -84,7 +84,7 @@ function ToggleSwitch({
 
 export default function SettingsModal({
   modalOpen,
-  appVersion = "0.1.6",
+  appVersion = "0.1.7",
   updateInfo,
   onCheckForUpdates,
   onOpenUpdateModal,
