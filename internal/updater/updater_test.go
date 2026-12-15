@@ -3,10 +3,13 @@ package updater
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -151,5 +154,66 @@ func TestDownloadAsset_Progress(t *testing.T) {
 	}
 	if len(stages) == 0 {
 		t.Fatalf("expected progress callbacks to be emitted")
+	}
+}
+
+func TestDownloadAsset_ResumeAfterDrop(t *testing.T) {
+	payload := strings.Repeat("0123456789abcdef", 4096) // 65536 bytes
+	half := len(payload) / 2
+	var calls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		rangeHdr := r.Header.Get("Range")
+		if n == 1 {
+			// Send first half and prematurely drop connection by mismatching Content-Length
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(payload[:half]))
+			return
+		}
+		// Second attempt should request Range: bytes=<half>-
+		if !strings.HasPrefix(rangeHdr, "bytes=") {
+			t.Errorf("expected Range header on retry, got %q", rangeHdr)
+		}
+		startStr := strings.TrimSuffix(strings.TrimPrefix(rangeHdr, "bytes="), "-")
+		start, err := strconv.Atoi(startStr)
+		if err != nil || start != half {
+			t.Errorf("expected resume offset %d, got %q", half, rangeHdr)
+			start = 0
+		}
+		rem := payload[start:]
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(payload)-1, len(payload)))
+		w.Header().Set("Content-Length", strconv.Itoa(len(rem)))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte(rem))
+	}))
+	defer srv.Close()
+
+	u := &Updater{
+		CurrentVersion: "0.1.3",
+		HTTPClient:     srv.Client(),
+	}
+
+	path, err := u.DownloadAsset(context.Background(), &UpdateInfo{
+		LatestVersion: "0.1.4",
+		AssetName:     "DevBoard-resume-test.bin",
+		AssetURL:      srv.URL + "/DevBoard-resume-test.bin",
+		AssetSize:     int64(len(payload)),
+	})
+	if err != nil {
+		t.Fatalf("DownloadAsset with resume failed: %v", err)
+	}
+	defer os.Remove(path)
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read resumed file: %v", err)
+	}
+	if string(data) != payload {
+		t.Fatalf("resumed content mismatch: got %d bytes, want %d bytes", len(data), len(payload))
+	}
+	if calls.Load() < 2 {
+		t.Fatalf("expected at least 2 requests (initial + Range resume), got %d", calls.Load())
 	}
 }

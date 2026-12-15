@@ -1,3 +1,4 @@
+import React from "react";
 import { BrowserOpenURL } from "../../wailsjs/runtime/runtime";
 import { UpdateInfo, UpdateProgress } from "../types";
 import {
@@ -40,6 +41,129 @@ function formatDate(iso?: string): string {
   } catch {
     return "";
   }
+}
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  // Matches **bold**, `code`, [label](url), or bare https:// URLs
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s)]+)/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(<span key={key++}>{text.slice(lastIndex, match.index)}</span>);
+    }
+
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      parts.push(
+        <strong key={key++} className="font-bold text-white">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      parts.push(
+        <code
+          key={key++}
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-emerald-300"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (token.startsWith("[")) {
+      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+      if (linkMatch) {
+        const [, label, href] = linkMatch;
+        parts.push(
+          <button
+            key={key++}
+            type="button"
+            onClick={() => BrowserOpenURL(href)}
+            className="text-emerald-400 hover:text-emerald-300 underline decoration-emerald-500/50 underline-offset-2 font-medium break-all cursor-pointer"
+          >
+            {label}
+          </button>
+        );
+      } else {
+        parts.push(<span key={key++}>{token}</span>);
+      }
+    } else if (token.startsWith("http://") || token.startsWith("https://")) {
+      const cleanUrl = token.replace(/[.,;!?]+$/, "");
+      const trailing = token.slice(cleanUrl.length);
+      parts.push(
+        <button
+          key={key++}
+          type="button"
+          onClick={() => BrowserOpenURL(cleanUrl)}
+          className="text-emerald-400 hover:text-emerald-300 underline decoration-emerald-500/50 underline-offset-2 font-mono text-[11px] break-all cursor-pointer text-left"
+        >
+          {cleanUrl}
+        </button>
+      );
+      if (trailing) {
+        parts.push(<span key={key++}>{trailing}</span>);
+      }
+    } else {
+      parts.push(<span key={key++}>{token}</span>);
+    }
+
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(<span key={key++}>{text.slice(lastIndex)}</span>);
+  }
+
+  return parts;
+}
+
+function ReleaseNotesContent({ markdown }: { markdown: string }) {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) {
+          return <div key={idx} className="h-1" />;
+        }
+
+        // Headings (#, ##, ###)
+        const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
+        if (headingMatch) {
+          return (
+            <h4
+              key={idx}
+              className="font-bold text-white text-xs tracking-wide mt-1 first:mt-0"
+            >
+              {renderInlineMarkdown(headingMatch[1])}
+            </h4>
+          );
+        }
+
+        // Bullet items (- or *)
+        const bulletMatch = line.match(/^[-*]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-0.5 text-slate-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
+              <span className="flex-1 min-w-0 break-words">
+                {renderInlineMarkdown(bulletMatch[1])}
+              </span>
+            </div>
+          );
+        }
+
+        return (
+          <p key={idx} className="text-slate-300 break-words">
+            {renderInlineMarkdown(line)}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function UpdateModal({
@@ -146,10 +270,15 @@ export default function UpdateModal({
             </div>
           </div>
 
-          <div className="p-3.5 bg-slate-900/80 border border-slate-700/70 rounded-xl text-xs text-slate-300 leading-relaxed whitespace-pre-wrap overflow-y-auto max-h-52 custom-scrollbar select-text">
-            {updateInfo.releaseNotes
-              ? updateInfo.releaseNotes
-              : `Devboard v${updateInfo.latestVersion} is ready to install with the latest improvements and fixes.`}
+          <div className="p-3.5 bg-slate-900/80 border border-slate-700/70 rounded-xl text-xs text-slate-300 leading-relaxed overflow-y-auto max-h-52 custom-scrollbar select-text">
+            {updateInfo.releaseNotes ? (
+              <ReleaseNotesContent markdown={updateInfo.releaseNotes} />
+            ) : (
+              <p>
+                Devboard v{updateInfo.latestVersion} is ready to install with the latest
+                improvements and fixes.
+              </p>
+            )}
           </div>
         </div>
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -218,7 +219,8 @@ func selectAsset(goos, goarch string, isInstalledWin bool, assets []githubAsset)
 	return nil
 }
 
-// DownloadAsset downloads the release asset to a temporary file and emits progress updates.
+// DownloadAsset downloads the release asset to a temporary file with automatic HTTP Range
+// resume and retries on transient network drops, emitting real-time progress updates.
 func (u *Updater) DownloadAsset(ctx context.Context, info *UpdateInfo) (string, error) {
 	if info == nil || strings.TrimSpace(info.AssetURL) == "" {
 		return "", fmt.Errorf("no downloadable update asset available for %s/%s", runtime.GOOS, runtime.GOARCH)
@@ -232,42 +234,6 @@ func (u *Updater) DownloadAsset(ctx context.Context, info *UpdateInfo) (string, 
 		return "", fmt.Errorf("refusing to download update over insecure scheme %q", parsed.Scheme)
 	}
 
-	u.emitProgress(UpdateProgress{
-		Stage:   "downloading",
-		Percent: 0,
-		Total:   info.AssetSize,
-		Message: fmt.Sprintf("Downloading %s...", info.AssetName),
-	})
-
-	// Use a client without a short 20s timeout for large binary downloads
-	dlClient := &http.Client{
-		Timeout: 10 * time.Minute,
-	}
-	if u.HTTPClient != nil && u.HTTPClient.Transport != nil {
-		dlClient.Transport = u.HTTPClient.Transport
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, info.AssetURL, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to create download request: %w", err)
-	}
-	req.Header.Set("User-Agent", fmt.Sprintf("Devboard-Updater/%s", u.currentVersion()))
-
-	resp, err := dlClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("failed to download update: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("download failed with HTTP %d", resp.StatusCode)
-	}
-
-	total := resp.ContentLength
-	if total <= 0 {
-		total = info.AssetSize
-	}
-
 	updateDir := filepath.Join(os.TempDir(), "devboard-update")
 	if err := os.MkdirAll(updateDir, 0o755); err != nil {
 		return "", fmt.Errorf("failed to create temp update directory: %w", err)
@@ -278,58 +244,200 @@ func (u *Updater) DownloadAsset(ctx context.Context, info *UpdateInfo) (string, 
 		safeName = "devboard-update.bin"
 	}
 	destPath := filepath.Join(updateDir, safeName)
+	partPath := destPath + ".part"
+	_ = os.Remove(partPath)
 
-	out, err := os.Create(destPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to create download file: %w", err)
+	// Build a resilient download client (HTTP/1.1 keep-alive avoids stalled HTTP/2 streams on flaky links)
+	var transport http.RoundTripper
+	if u.HTTPClient != nil && u.HTTPClient.Transport != nil {
+		transport = u.HTTPClient.Transport
+	} else {
+		transport = &http.Transport{
+			Proxy: http.ProxyFromEnvironment,
+			DialContext: (&net.Dialer{
+				Timeout:   20 * time.Second,
+				KeepAlive: 15 * time.Second,
+			}).DialContext,
+			TLSHandshakeTimeout:   20 * time.Second,
+			ResponseHeaderTimeout: 30 * time.Second,
+			ExpectContinueTimeout: 2 * time.Second,
+			ForceAttemptHTTP2:     false,
+		}
+	}
+	dlClient := &http.Client{
+		Transport: transport,
+		Timeout:   10 * time.Minute,
 	}
 
+	const maxAttempts = 5
 	var downloaded int64
+	total := info.AssetSize
 	buf := make([]byte, 32*1024)
 	lastEmit := time.Time{}
 
-	for {
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, writeErr := out.Write(buf[:n]); writeErr != nil {
-				out.Close()
-				_ = os.Remove(destPath)
-				return "", fmt.Errorf("failed writing update file: %w", writeErr)
-			}
-			downloaded += int64(n)
+	u.emitProgress(UpdateProgress{
+		Stage:   "downloading",
+		Percent: 0,
+		Total:   total,
+		Message: fmt.Sprintf("Downloading %s...", info.AssetName),
+	})
 
-			now := time.Now()
-			if now.Sub(lastEmit) >= 120*time.Millisecond || readErr == io.EOF {
-				pct := 0.0
-				if total > 0 {
-					pct = float64(downloaded) / float64(total) * 100.0
-					if pct > 100 {
-						pct = 100
-					}
-				}
-				u.emitProgress(UpdateProgress{
-					Stage:      "downloading",
-					Percent:    pct,
-					Downloaded: downloaded,
-					Total:      total,
-					Message:    fmt.Sprintf("Downloading v%s...", info.LatestVersion),
-				})
-				lastEmit = now
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if ctx.Err() != nil {
+			_ = os.Remove(partPath)
+			return "", ctx.Err()
+		}
+
+		if attempt > 1 {
+			backoff := time.Duration(attempt-1) * time.Second
+			if backoff > 4*time.Second {
+				backoff = 4 * time.Second
+			}
+			pct := 0.0
+			if total > 0 {
+				pct = float64(downloaded) / float64(total) * 100.0
+			}
+			u.emitProgress(UpdateProgress{
+				Stage:      "downloading",
+				Percent:    pct,
+				Downloaded: downloaded,
+				Total:      total,
+				Message:    fmt.Sprintf("Connection interrupted — resuming (%d/%d)...", attempt, maxAttempts),
+			})
+			select {
+			case <-ctx.Done():
+				_ = os.Remove(partPath)
+				return "", ctx.Err()
+			case <-time.After(backoff):
 			}
 		}
-		if readErr == io.EOF {
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, info.AssetURL, nil)
+		if err != nil {
+			_ = os.Remove(partPath)
+			return "", fmt.Errorf("failed to create download request: %w", err)
+		}
+		req.Header.Set("User-Agent", fmt.Sprintf("Devboard-Updater/%s", u.currentVersion()))
+		if downloaded > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", downloaded))
+		}
+
+		resp, err := dlClient.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("failed to download update: %w", err)
+			continue
+		}
+
+		// Handle HTTP status & Range negotiation
+		if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && total > 0 && downloaded >= total {
+			resp.Body.Close()
+			lastErr = nil
 			break
 		}
-		if readErr != nil {
-			out.Close()
-			_ = os.Remove(destPath)
-			return "", fmt.Errorf("error reading update stream: %w", readErr)
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+			resp.Body.Close()
+			if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+				lastErr = fmt.Errorf("download failed with HTTP %d", resp.StatusCode)
+				continue
+			}
+			_ = os.Remove(partPath)
+			return "", fmt.Errorf("download failed with HTTP %d", resp.StatusCode)
 		}
+
+		openFlags := os.O_CREATE | os.O_WRONLY
+		if resp.StatusCode == http.StatusPartialContent && downloaded > 0 {
+			openFlags |= os.O_APPEND
+			if total <= 0 && resp.ContentLength > 0 {
+				total = downloaded + resp.ContentLength
+			}
+		} else {
+			// Server sent full content; restart from byte 0
+			openFlags |= os.O_TRUNC
+			downloaded = 0
+			if resp.ContentLength > 0 {
+				total = resp.ContentLength
+			}
+		}
+
+		out, err := os.OpenFile(partPath, openFlags, 0o644)
+		if err != nil {
+			resp.Body.Close()
+			_ = os.Remove(partPath)
+			return "", fmt.Errorf("failed to open download file: %w", err)
+		}
+
+		var streamErr error
+		for {
+			n, readErr := resp.Body.Read(buf)
+			if n > 0 {
+				if _, writeErr := out.Write(buf[:n]); writeErr != nil {
+					out.Close()
+					resp.Body.Close()
+					_ = os.Remove(partPath)
+					return "", fmt.Errorf("failed writing update file: %w", writeErr)
+				}
+				downloaded += int64(n)
+
+				now := time.Now()
+				if now.Sub(lastEmit) >= 120*time.Millisecond || readErr == io.EOF {
+					pct := 0.0
+					if total > 0 {
+						pct = float64(downloaded) / float64(total) * 100.0
+						if pct > 100 {
+							pct = 100
+						}
+					}
+					u.emitProgress(UpdateProgress{
+						Stage:      "downloading",
+						Percent:    pct,
+						Downloaded: downloaded,
+						Total:      total,
+						Message:    fmt.Sprintf("Downloading v%s...", info.LatestVersion),
+					})
+					lastEmit = now
+				}
+			}
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil {
+				streamErr = fmt.Errorf("error reading update stream: %w", readErr)
+				break
+			}
+		}
+
+		closeErr := out.Close()
+		resp.Body.Close()
+		if closeErr != nil {
+			_ = os.Remove(partPath)
+			return "", fmt.Errorf("failed to finalize update file: %w", closeErr)
+		}
+
+		if streamErr != nil {
+			lastErr = streamErr
+			continue
+		}
+
+		// Verify completeness when expected size is known (guards against silent truncated EOF)
+		if total > 0 && downloaded < total {
+			lastErr = fmt.Errorf("incomplete download: received %d of %d bytes", downloaded, total)
+			continue
+		}
+
+		lastErr = nil
+		break
 	}
 
-	if err := out.Close(); err != nil {
-		_ = os.Remove(destPath)
-		return "", fmt.Errorf("failed to finalize update file: %w", err)
+	if lastErr != nil {
+		_ = os.Remove(partPath)
+		return "", lastErr
+	}
+
+	_ = os.Remove(destPath)
+	if err := os.Rename(partPath, destPath); err != nil {
+		_ = os.Remove(partPath)
+		return "", fmt.Errorf("failed to finalize downloaded update: %w", err)
 	}
 
 	u.emitProgress(UpdateProgress{
