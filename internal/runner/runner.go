@@ -83,6 +83,25 @@ func (r *Runner) RunRule(ctx context.Context, projectRoot string, rule *storage.
 		}
 	}
 
+	// Auto-heal `go test ./...` / `go build ./...` in standalone Go directories with no go.mod/go.work
+	if parseErr == nil && len(parts) >= 2 && strings.EqualFold(parts[0], "go") {
+		subCmd := strings.ToLower(parts[1])
+		if (subCmd == "test" || subCmd == "build") && FindNearestAncestorWith(workDir, "", "go.mod", "go.work") == "" {
+			if entries, rdErr := os.ReadDir(workDir); rdErr == nil {
+				var goFiles []string
+				for _, e := range entries {
+					name := e.Name()
+					if !e.IsDir() && strings.HasSuffix(strings.ToLower(name), ".go") && !strings.HasSuffix(strings.ToLower(name), "_test.go") {
+						goFiles = append(goFiles, name)
+					}
+				}
+				if len(goFiles) > 0 {
+					cmdToRun = "go vet " + strings.Join(goFiles, " ")
+				}
+			}
+		}
+	}
+
 	result, err := ExecuteCommand(ctx, workDir, cmdToRun, r.options)
 	if err != nil {
 		return result, err

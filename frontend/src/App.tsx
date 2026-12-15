@@ -102,7 +102,7 @@ function App() {
   const [autoOpenOnVerify, setAutoOpenOnVerify] = useState(false);
 
   // Auto-update state
-  const [appVersion, setAppVersion] = useState("0.1.5");
+  const [appVersion, setAppVersion] = useState("0.1.6");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -263,6 +263,16 @@ function App() {
       refreshAllTasks();
     });
 
+    // Listen to auto-restored or backend-opened projects
+    const cancelProjectOpenedListener = EventsOn("project:opened", (proj: Project) => {
+      if (proj && proj.ID) {
+        setActiveProject(proj);
+        refreshProjects();
+        refreshTasks();
+        refreshAllTasks();
+      }
+    });
+
     // Listen to miniboard mode changes from backend
     const cancelMiniboardListener = EventsOn("miniboard:mode_changed", (enabled: boolean) => {
       setIsMiniboardMode(enabled);
@@ -294,6 +304,7 @@ function App() {
       if (cancelNotificationListener) cancelNotificationListener();
       if (cancelVerifiedListener) cancelVerifiedListener();
       if (cancelHotkeyListener) cancelHotkeyListener();
+      if (cancelProjectOpenedListener) cancelProjectOpenedListener();
       if (cancelMiniboardListener) cancelMiniboardListener();
       if (cancelUpdateAvailableListener) cancelUpdateAvailableListener();
       if (cancelUpdateProgressListener) cancelUpdateProgressListener();
@@ -327,6 +338,13 @@ function App() {
           })
           .catch((err) => {
             console.error("Manual verification error:", err);
+            const msg = typeof err === "string" ? err : err?.message || String(err);
+            setToast({
+              title: "Verification failed",
+              message: msg,
+              status: "failed",
+            });
+            setTimeout(() => setToast(null), 4500);
           });
       }
     };
@@ -522,7 +540,33 @@ function App() {
 
   if (isMiniboardMode) {
     return (
-      <div className="w-screen h-screen overflow-hidden bg-slate-900 flex flex-col">
+      <div className="relative w-screen h-screen overflow-hidden bg-slate-900 flex flex-col">
+        {toast && (
+          <div
+            onClick={() => setToast(null)}
+            className={`fixed top-10 left-3 right-3 z-50 flex flex-col gap-1 px-3 py-2.5 rounded-xl shadow-2xl backdrop-blur-md border cursor-pointer transition-all duration-300 ${
+              toast.status === "completed"
+                ? "bg-emerald-950/95 border-emerald-500/80 text-emerald-200"
+                : toast.status === "failed"
+                ? "bg-rose-950/95 border-rose-500/80 text-rose-200"
+                : "bg-slate-800/95 border-slate-600 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {toast.status === "completed" ? (
+                <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-400" />
+              ) : toast.status === "failed" ? (
+                <AlertTriangleIcon className="w-3.5 h-3.5 text-rose-400" />
+              ) : (
+                <ZapIcon className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              <span className="font-bold text-[11px] leading-snug truncate">{toast.title}</span>
+            </div>
+            {toast.message && (
+              <p className="text-[10px] opacity-80 pl-5 leading-normal line-clamp-2">{toast.message}</p>
+            )}
+          </div>
+        )}
         <Miniboard
           activeProject={activeProject}
           tasks={tasks}

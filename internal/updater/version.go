@@ -8,7 +8,7 @@ import (
 // CurrentVersion is the semantic version of this Devboard build.
 // It is overridden at release build time via:
 // -ldflags "-X toodle/internal/updater.CurrentVersion=0.2.0"
-var CurrentVersion = "0.1.5"
+var CurrentVersion = "0.1.6"
 
 type semver struct {
 	major      int

@@ -403,6 +403,62 @@ func TestWatcher_FindAffectedTasks_FallbackWithoutContext(t *testing.T) {
 	}
 }
 
+func TestWatcher_FindAffectedTasks_FallbackForUnmatchedSourceFileAndFailedTask(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+
+	tempDir := t.TempDir()
+	proj := &project.Project{
+		ID:        "proj-fb-2",
+		Name:      "AoC",
+		RootPath:  tempDir,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	_ = db.SaveProject(proj, nil)
+
+	taskTodo := &storage.Task{
+		ID:        "task-todo",
+		ProjectID: "proj-fb-2",
+		Title:     "Define Node struct",
+		Status:    storage.TaskStatusTodo,
+	}
+	taskFailed := &storage.Task{
+		ID:        "task-failed",
+		ProjectID: "proj-fb-2",
+		Title:     "Build graph",
+		Status:    storage.TaskStatusFailed,
+	}
+	_ = db.CreateTask(taskTodo)
+	_ = db.CreateTask(taskFailed)
+	_ = db.SaveTaskContext(&storage.TaskContext{
+		ID:       "tc-main",
+		TaskID:   "task-todo",
+		FilePath: "main.go",
+	})
+	_ = db.SaveTaskContext(&storage.TaskContext{
+		ID:       "tc-main-2",
+		TaskID:   "task-failed",
+		FilePath: "main.go",
+	})
+
+	w, err := NewWatcher(tempDir, db, nil, WatcherOptions{})
+	if err != nil {
+		t.Fatalf("failed to create watcher: %v", err)
+	}
+	defer w.Close()
+	w.SetProjectID("proj-fb-2")
+
+	// Saving a brand new Go file not in task_context should still fall back to active/failed tasks
+	affected, err := w.FindAffectedTasks([]string{"node.go"})
+	if err != nil {
+		t.Fatalf("FindAffectedTasks failed: %v", err)
+	}
+	if len(affected) != 2 {
+		t.Fatalf("expected 2 affected tasks (todo + failed), got %d", len(affected))
+	}
+}
+
 func TestWatcher_ShouldSkipPath(t *testing.T) {
 	w := &Watcher{}
 

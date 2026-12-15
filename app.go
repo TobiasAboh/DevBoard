@@ -101,7 +101,9 @@ func (a *App) startup(ctx context.Context) {
 			if err == nil && proj != nil {
 				go func() {
 					time.Sleep(300 * time.Millisecond)
-					_, _ = a.OpenProject(proj.Name, proj.RootPath)
+					if _, openErr := a.OpenProject(proj.Name, proj.RootPath); openErr != nil {
+						log.Printf("[App] Auto-restore project failed: %v", openErr)
+					}
 				}()
 			}
 		}
@@ -378,6 +380,10 @@ func (a *App) OpenProject(name string, rootPath string) (*project.Project, error
 		log.Printf("[Watcher] Successfully started watching %s", a.activeProject.RootPath)
 	}
 
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "project:opened", a.activeProject)
+	}
+
 	return a.activeProject, nil
 }
 
@@ -538,22 +544,25 @@ func (a *App) GenerateDailyTasks(goal string) (*llm.DailyTaskPromptResponse, err
 	return a.planner.GenerateDailyTasks(a.ctx, a.activeProject.ID, goal)
 }
 
-// TriggerVerification manually verifies all active tasks (scaffolding for Milestone 14 shortcuts).
+// TriggerVerification manually verifies all non-completed tasks in the active project (Alt+V / Ctrl+Shift+V).
 func (a *App) TriggerVerification() ([]*verifier.TaskVerificationResult, error) {
 	if a.verifier == nil || a.activeProject == nil {
-		return nil, fmt.Errorf("no active project or verifier")
+		return nil, fmt.Errorf("no active project open: open a project first")
 	}
 	allTasks, err := a.tasks.ListTasks(a.activeProject.ID, tasks.TaskFilter{})
 	if err != nil {
 		return nil, err
 	}
-	var inProgressTasks []*storage.Task
+	var activeTasks []*storage.Task
 	for _, t := range allTasks {
-		if t.Status == storage.TaskStatusInProgress || t.Status == storage.TaskStatusVerifying {
-			inProgressTasks = append(inProgressTasks, t)
+		if t.Status != storage.TaskStatusCompleted {
+			activeTasks = append(activeTasks, t)
 		}
 	}
-	return a.verifier.VerifyAffectedTasks(a.ctx, inProgressTasks, nil)
+	if len(activeTasks) == 0 {
+		return []*verifier.TaskVerificationResult{}, nil
+	}
+	return a.verifier.VerifyAffectedTasks(a.ctx, activeTasks, nil)
 }
 
 // GetSettings retrieves all persisted configuration keys.

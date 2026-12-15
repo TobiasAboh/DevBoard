@@ -184,9 +184,15 @@ func (w *Watcher) FindAffectedTasks(changedFiles []string) ([]*storage.Task, err
 	}
 
 	var fallbackTasks []*storage.Task
+	var allActiveTasks []*storage.Task
 
 	for _, task := range tasks {
-		if task.Status == storage.TaskStatusInProgress || task.Status == storage.TaskStatusTodo || task.Status == storage.TaskStatusVerifying {
+		if task.Status == storage.TaskStatusInProgress ||
+			task.Status == storage.TaskStatusTodo ||
+			task.Status == storage.TaskStatusVerifying ||
+			task.Status == storage.TaskStatusFailed {
+			allActiveTasks = append(allActiveTasks, task)
+
 			taskContext, err := w.db.GetTaskContext(task.ID)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get task context: %w", err)
@@ -196,7 +202,7 @@ func (w *Watcher) FindAffectedTasks(changedFiles []string) ([]*storage.Task, err
 				for _, tc := range taskContext {
 					cleanTcPath := filepath.ToSlash(filepath.Clean(tc.FilePath))
 					for _, file := range normChanged {
-						if cleanTcPath == file && !checked[task.ID] {
+						if strings.EqualFold(cleanTcPath, file) && !checked[task.ID] {
 							result = append(result, task)
 							checked[task.ID] = true
 						}
@@ -208,19 +214,25 @@ func (w *Watcher) FindAffectedTasks(changedFiles []string) ([]*storage.Task, err
 		}
 	}
 
-	// If no tasks were specifically matched by context files, but there are active tasks
-	// without specific file restrictions, treat them as affected by project code changes.
-	if len(result) == 0 && len(fallbackTasks) > 0 {
-		var inProgressOnly []*storage.Task
-		for _, ft := range fallbackTasks {
-			if ft.Status == storage.TaskStatusInProgress || ft.Status == storage.TaskStatusVerifying {
-				inProgressOnly = append(inProgressOnly, ft)
-			}
+	// If no tasks matched specifically by context files, fall back to active tasks
+	// (first those without explicit context restrictions, then any non-completed task in the project).
+	if len(result) == 0 {
+		candidates := fallbackTasks
+		if len(candidates) == 0 {
+			candidates = allActiveTasks
 		}
-		if len(inProgressOnly) > 0 {
-			result = inProgressOnly
-		} else {
-			result = fallbackTasks
+		if len(candidates) > 0 {
+			var inProgressOnly []*storage.Task
+			for _, ft := range candidates {
+				if ft.Status == storage.TaskStatusInProgress || ft.Status == storage.TaskStatusVerifying {
+					inProgressOnly = append(inProgressOnly, ft)
+				}
+			}
+			if len(inProgressOnly) > 0 {
+				result = inProgressOnly
+			} else {
+				result = candidates
+			}
 		}
 	}
 
@@ -289,12 +301,14 @@ func (w *Watcher) HandleBatch(batch []FileChangeEvent) {
 
 	log.Printf("[Watcher] Batch of %d file(s) changed & indexed: %v -> %d task(s) affected", len(changedPaths), changedPaths, len(affected))
 
-	// 3. Fire callbacks
+	// 3. Fire callbacks (run OnTasksAffected asynchronously so long verifications never block fsnotify)
 	if w.OnChange != nil {
 		w.OnChange(batch)
 	}
 	if w.OnTasksAffected != nil && len(affected) > 0 {
-		w.OnTasksAffected(affected, changedPaths)
+		affectedCopy := append([]*storage.Task(nil), affected...)
+		pathsCopy := append([]string(nil), changedPaths...)
+		go w.OnTasksAffected(affectedCopy, pathsCopy)
 	}
 }
 
